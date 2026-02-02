@@ -9,9 +9,12 @@ import SwiftUI
 
 @main
 struct SelectdApp: App {
+    @State private var permissionManager = PermissionManager()
+
     var body: some Scene {
         WindowGroup {
-            HomeView()
+            RootView()
+                .environment(permissionManager)
         }
     }
 }

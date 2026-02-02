@@ -17,7 +17,7 @@ struct MainTabView: View {
                 systemImage: "house",
                 value: .home
             ) {
-                Text("Home")
+                HomeView()
             }
 
             Tab(
