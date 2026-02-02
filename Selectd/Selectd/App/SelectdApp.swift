@@ -10,11 +10,13 @@ import SwiftUI
 @main
 struct SelectdApp: App {
     @State private var permissionManager = PermissionManager()
+    @State private var photoService = PhotoLibraryService()
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(permissionManager)
+                .environment(photoService)
         }
     }
 }
