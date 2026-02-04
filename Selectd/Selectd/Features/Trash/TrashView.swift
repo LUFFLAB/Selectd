@@ -5,21 +5,16 @@
 //  Created by bishoe01 on 2/4/26.
 //
 
-import Photos
 import SwiftUI
+import Photos
 
-/// 임시 삭제된 사진을 관리하는 뷰
+/// 임시 삭제된 사진을 관리하는 뷰 (MVVM + UX 개선)
 struct TrashView: View {
     @Environment(PhotoLibraryService.self) private var photoService
     @Environment(DecisionManager.self) private var decisionManager
     @Environment(TrashManager.self) private var trashManager
     
-    @State private var trashedPhotoItems: [PhotoItem] = []
-    @State private var selectedAssetIDs: Set<String> = []
-    @State private var isEditMode: Bool = false
-    @State private var showDeleteConfirmation: Bool = false
-    @State private var showDeleteResult: Bool = false
-    @State private var deleteMessage: String = ""
+    @State private var viewModel: TrashViewModel?
     
     private let columns = [
         GridItem(.flexible(), spacing: 2),
@@ -29,62 +24,87 @@ struct TrashView: View {
     
     var body: some View {
         NavigationStack {
-            ZStack {
-                if trashedPhotoItems.isEmpty {
-                    emptyStateView
+            Group {
+                if let viewModel = viewModel {
+                    contentView(viewModel: viewModel)
                 } else {
-                    ScrollView {
-                        LazyVGrid(columns: columns, spacing: 2) {
-                            ForEach(trashedPhotoItems) { photoItem in
-                                TrashedPhotoCell(
-                                    photoItem: photoItem,
-                                    isSelected: selectedAssetIDs.contains(photoItem.id),
-                                    isEditMode: isEditMode
-                                )
-                                .onTapGesture {
-                                    handlePhotoTap(photoItem)
-                                }
-                            }
-                        }
-                    }
+                    ProgressView()
                 }
             }
             .navigationTitle("임시 삭제")
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    if !trashedPhotoItems.isEmpty {
-                        selectAllButton
+                if let viewModel = viewModel, viewModel.hasPhotos {
+                    ToolbarItem(placement: .topBarLeading) {
+                        selectAllButton(viewModel: viewModel)
                     }
-                }
-                
-                ToolbarItem(placement: .topBarTrailing) {
-                    if !trashedPhotoItems.isEmpty {
-                        editButton
+                    
+                    ToolbarItem(placement: .topBarTrailing) {
+                        editButton(viewModel: viewModel)
                     }
                 }
             }
-            .safeAreaInset(edge: .bottom) {
-                if isEditMode && !selectedAssetIDs.isEmpty {
-                    actionButtonsBar
-                }
-            }
+            .toolbar(viewModel?.isEditMode == true ? .hidden : .visible, for: .tabBar)
             .task {
-                await loadTrashedPhotos()
+                if viewModel == nil {
+                    viewModel = TrashViewModel(
+                        photoService: photoService,
+                        decisionManager: decisionManager,
+                        trashManager: trashManager
+                    )
+                    await viewModel?.loadTrashedPhotos()
+                }
             }
-            .alert("사진 삭제", isPresented: $showDeleteConfirmation) {
-                Button("취소", role: .cancel) {}
+            .alert("사진 삭제", isPresented: Binding(
+                get: { viewModel?.showDeleteConfirmation ?? false },
+                set: { viewModel?.showDeleteConfirmation = $0 }
+            )) {
+                Button("취소", role: .cancel) { }
                 Button("영구 삭제", role: .destructive) {
                     Task {
-                        await permanentlyDeleteSelected()
+                        await viewModel?.permanentlyDeleteSelected()
                     }
                 }
             } message: {
-                Text("\(selectedAssetIDs.count)장의 사진을 영구적으로 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.")
+                if let count = viewModel?.selectedCount {
+                    Text("\(count)장의 사진을 영구적으로 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.")
+                }
             }
-            .alert("완료", isPresented: $showDeleteResult) {
-                Button("확인", role: .cancel) {}
+            .alert("완료", isPresented: Binding(
+                get: { viewModel?.showDeleteResult ?? false },
+                set: { viewModel?.showDeleteResult = $0 }
+            )) {
+                Button("확인", role: .cancel) { }
             } message: {
-                Text(deleteMessage)
+                Text(viewModel?.deleteMessage ?? "")
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if let viewModel = viewModel, viewModel.isEditMode && viewModel.hasSelection {
+                customToolbar(viewModel: viewModel)
+            }
+        }
+    }
+    
+    // MARK: - Content View
+    
+    @ViewBuilder
+    private func contentView(viewModel: TrashViewModel) -> some View {
+        if !viewModel.hasPhotos {
+            emptyStateView
+        } else {
+            ScrollView {
+                LazyVGrid(columns: columns, spacing: 2) {
+                    ForEach(viewModel.trashedPhotoItems) { photoItem in
+                        TrashedPhotoCell(
+                            photoItem: photoItem,
+                            isSelected: viewModel.selectedAssetIDs.contains(photoItem.id),
+                            isEditMode: viewModel.isEditMode
+                        )
+                        .onTapGesture {
+                            viewModel.handlePhotoTap(photoItem)
+                        }
+                    }
+                }
             }
         }
     }
@@ -106,128 +126,74 @@ struct TrashView: View {
     // MARK: - Toolbar Buttons
     
     @ViewBuilder
-    private var selectAllButton: some View {
-        if isEditMode {
+    private func selectAllButton(viewModel: TrashViewModel) -> some View {
+        if viewModel.isEditMode {
             Button {
-                toggleSelectAll()
+                withAnimation {
+                    viewModel.toggleSelectAll()
+                }
             } label: {
-                Text(selectedAssetIDs.count == trashedPhotoItems.count ? "전체 해제" : "전체 선택")
+                Text(viewModel.isAllSelected ? "전체 해제" : "전체 선택")
             }
         }
     }
     
     @ViewBuilder
-    private var editButton: some View {
+    private func editButton(viewModel: TrashViewModel) -> some View {
         Button {
             withAnimation {
-                isEditMode.toggle()
-                if !isEditMode {
-                    selectedAssetIDs.removeAll()
-                }
+                viewModel.toggleEditMode()
             }
         } label: {
-            Text(isEditMode ? "완료" : "선택")
+            Text(viewModel.isEditMode ? "완료" : "선택")
         }
     }
     
-    // MARK: - Action Buttons Bar
+    // MARK: - Custom Toolbar (Apple Photos Style)
     
     @ViewBuilder
-    private var actionButtonsBar: some View {
-        HStack(spacing: 20) {
+    private func customToolbar(viewModel: TrashViewModel) -> some View {
+        HStack(spacing: 0) {
+            // 복구 버튼
             Button {
-                restoreSelected()
+                withAnimation {
+                    viewModel.restoreSelected()
+                }
             } label: {
-                Label("복구", systemImage: "arrow.uturn.backward")
-                    .frame(maxWidth: .infinity)
-                    .padding()
-                    .background(Color.blue)
-                    .foregroundStyle(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                VStack(spacing: 4) {
+                    Image(systemName: "arrow.uturn.backward")
+                        .font(.title3)
+                    Text("복구")
+                        .font(.caption)
+                }
+                .frame(maxWidth: .infinity)
+                .foregroundStyle(.blue)
             }
             
+            // 중앙 텍스트
+            Text(viewModel.selectionText)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
+            
+            // 삭제 버튼
             Button {
-                showDeleteConfirmation = true
+                viewModel.requestDelete()
             } label: {
-                Label("영구 삭제", systemImage: "trash")
-                    .frame(maxWidth: .infinity)
-                    .padding()
-                    .background(Color.red)
-                    .foregroundStyle(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                VStack(spacing: 4) {
+                    Image(systemName: "trash")
+                        .font(.title3)
+                    Text("삭제")
+                        .font(.caption)
+                }
+                .frame(maxWidth: .infinity)
+                .foregroundStyle(.red)
             }
         }
-        .padding()
+        .padding(.vertical, 12)
         .background(Color(.systemBackground))
-        .shadow(radius: 8)
-    }
-    
-    // MARK: - Private Methods
-    
-    private func handlePhotoTap(_ photoItem: PhotoItem) {
-        guard isEditMode else { return }
-        
-        withAnimation {
-            if selectedAssetIDs.contains(photoItem.id) {
-                selectedAssetIDs.remove(photoItem.id)
-            } else {
-                selectedAssetIDs.insert(photoItem.id)
-            }
-        }
-    }
-    
-    private func toggleSelectAll() {
-        withAnimation {
-            if selectedAssetIDs.count == trashedPhotoItems.count {
-                selectedAssetIDs.removeAll()
-            } else {
-                selectedAssetIDs = Set(trashedPhotoItems.map { $0.id })
-            }
-        }
-    }
-    
-    private func restoreSelected() {
-        decisionManager.batchRestore(assetIDs: Array(selectedAssetIDs))
-        
-        withAnimation {
-            trashedPhotoItems.removeAll { selectedAssetIDs.contains($0.id) }
-            selectedAssetIDs.removeAll()
-            isEditMode = false
-        }
-    }
-    
-    private func permanentlyDeleteSelected() async {
-        let assetsToDelete = photoService.fetchAssets(by: Array(selectedAssetIDs))
-        
-        let result = await trashManager.permanentlyDelete(assets: assetsToDelete)
-        
-        switch result {
-        case .success(let count):
-            // 결정 상태에서 제거
-            decisionManager.removeDecisions(for: Array(selectedAssetIDs))
-            
-            // UI에서 제거
-            withAnimation {
-                trashedPhotoItems.removeAll { selectedAssetIDs.contains($0.id) }
-                selectedAssetIDs.removeAll()
-                isEditMode = false
-            }
-            
-            deleteMessage = "\(count)장의 사진이 영구적으로 삭제되었습니다."
-            showDeleteResult = true
-            
-        case .failure(let error):
-            deleteMessage = "삭제 중 오류가 발생했습니다: \(error.localizedDescription)"
-            showDeleteResult = true
-        }
-    }
-    
-    private func loadTrashedPhotos() async {
-        let trashedIDs = decisionManager.getTrashedAssetIDs()
-        let assets = photoService.fetchAssets(by: trashedIDs)
-        
-        trashedPhotoItems = assets.map { asset in
-            PhotoItem(asset: asset, decision: .trashed)
+        .overlay(alignment: .top) {
+            Divider()
         }
     }
 }
@@ -261,17 +227,19 @@ struct TrashedPhotoCell: View {
                 
                 // 선택 오버레이
                 if isEditMode {
-                    Color.black.opacity(isSelected ? 0.3 : 0)
+                    ZStack {
+                        Color.black.opacity(isSelected ? 0.3 : 0)
                         
-                    VStack {
-                        HStack {
+                        VStack {
+                            HStack {
+                                Spacer()
+                                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                    .font(.title2)
+                                    .foregroundStyle(isSelected ? .blue : .white)
+                                    .padding(8)
+                            }
                             Spacer()
-                            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                .font(.title2)
-                                .foregroundStyle(isSelected ? .blue : .white)
-                                .padding(8)
                         }
-                        Spacer()
                     }
                 }
             }
