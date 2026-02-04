@@ -8,12 +8,14 @@
 import SwiftUI
 import Photos
 
+/// Tinder 스타일의 사진 카드 (Apple Mail 스타일 인디케이터)
 struct PhotoCardView: View {
     @Environment(PhotoLibraryService.self) private var photoService
     
     let photoItem: PhotoItem
     let onSwipeLeft: () -> Void
     let onSwipeRight: () -> Void
+    let swipeOffset: CGFloat
     
     @State private var offset: CGSize = .zero
     @State private var image: UIImage?
@@ -24,7 +26,7 @@ struct PhotoCardView: View {
     var body: some View {
         GeometryReader { geometry in
             ZStack {
-                // 배경 카드
+                // 카드 배경
                 RoundedRectangle(cornerRadius: 20)
                     .fill(Color(.systemBackground))
                     .shadow(radius: 8)
@@ -36,12 +38,22 @@ struct PhotoCardView: View {
                         .scaledToFill()
                         .frame(width: geometry.size.width, height: geometry.size.height)
                         .clipShape(RoundedRectangle(cornerRadius: 20))
-                } else {
+                }
+                
+                // 미묘한 색상 오버레이 (Apple Mail 스타일)
+                if swipeOffset != 0 {
+                    RoundedRectangle(cornerRadius: 20)
+                        .fill(swipeOverlayColor)
+                        .opacity(swipeOverlayOpacity)
+                }
+                
+                // 로딩 인디케이터
+                if !isImageLoaded {
                     ProgressView()
                 }
                 
-                // 스와이프 방향 인디케이터
-                swipeIndicatorOverlay
+                // 스와이프 방향 아이콘 (카드 모서리)
+                swipeIndicator
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
             .offset(offset)
@@ -61,43 +73,56 @@ struct PhotoCardView: View {
         }
     }
     
-    // MARK: - Swipe Indicator Overlay
+    // MARK: - Swipe Indicator (Corner Icon)
     
     @ViewBuilder
-    private var swipeIndicatorOverlay: some View {
-        ZStack {
-            // 왼쪽 스와이프: 보류 (노란색)
-            if offset.width < -20 {
-                VStack {
-                    Image(systemName: "clock.arrow.circlepath")
-                        .font(.system(size: 60))
-                        .foregroundStyle(.yellow)
-                    Text("보류")
-                        .font(.title2)
-                        .fontWeight(.bold)
-                        .foregroundStyle(.yellow)
+    private var swipeIndicator: some View {
+        if abs(swipeOffset) > 20 {
+            VStack {
+                HStack {
+                    if swipeOffset < 0 {
+                        // 왼쪽 스와이프: 보관 (좌상단)
+                        Image(systemName: "heart.fill")
+                            .font(.system(size: 32))
+                            .foregroundStyle(.green)
+                            .padding(20)
+                            .opacity(swipeIndicatorOpacity)
+                    }
+                    
+                    Spacer()
+                    
+                    if swipeOffset > 0 {
+                        // 오른쪽 스와이프: 삭제 (우상단)
+                        Image(systemName: "trash.fill")
+                            .font(.system(size: 32))
+                            .foregroundStyle(.red)
+                            .padding(20)
+                            .opacity(swipeIndicatorOpacity)
+                    }
                 }
-                .opacity(min(Double(-offset.width) / swipeThreshold, 1.0))
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                .padding(.leading, 40)
-            }
-            
-            // 오른쪽 스와이프: 임시 삭제 (빨간색)
-            if offset.width > 20 {
-                VStack {
-                    Image(systemName: "trash")
-                        .font(.system(size: 60))
-                        .foregroundStyle(.red)
-                    Text("삭제")
-                        .font(.title2)
-                        .fontWeight(.bold)
-                        .foregroundStyle(.red)
-                }
-                .opacity(min(Double(offset.width) / swipeThreshold, 1.0))
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-                .padding(.trailing, 40)
+                Spacer()
             }
         }
+    }
+    
+    // MARK: - Computed Properties
+    
+    private var swipeOverlayColor: Color {
+        if swipeOffset < 0 {
+            return .green
+        } else {
+            return .red
+        }
+    }
+    
+    private var swipeOverlayOpacity: Double {
+        let progress = abs(swipeOffset) / swipeThreshold
+        return min(progress * 0.1, 0.1) // 최대 10% 투명도
+    }
+    
+    private var swipeIndicatorOpacity: Double {
+        let progress = abs(swipeOffset) / swipeThreshold
+        return min(progress, 1.0)
     }
     
     // MARK: - Private Methods
@@ -116,9 +141,9 @@ struct PhotoCardView: View {
             } completion: {
                 // 애니메이션 완료 후 콜백 실행
                 if swipeDistance > 0 {
-                    onSwipeRight() // 임시 삭제
+                    onSwipeRight() // 삭제
                 } else {
-                    onSwipeLeft() // 보류
+                    onSwipeLeft() // 보관
                 }
             }
         } else {
@@ -148,10 +173,11 @@ struct PhotoCardView: View {
     PhotoCardView(
         photoItem: PhotoItem(
             asset: PHAsset(),
-            decision: .pending
+            decision: .undecided
         ),
-        onSwipeLeft: { print("Swiped Left") },
-        onSwipeRight: { print("Swiped Right") }
+        onSwipeLeft: { print("Swiped Left - Keep") },
+        onSwipeRight: { print("Swiped Right - Trash") },
+        swipeOffset: 0
     )
     .environment(PhotoLibraryService())
     .frame(height: 600)

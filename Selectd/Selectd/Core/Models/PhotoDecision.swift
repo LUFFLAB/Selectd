@@ -7,9 +7,9 @@
 
 import Foundation
 
-/// 사진에 대한 유저의 결정 상태
+/// 사진에 대한 사용자의 결정 상태
 enum PhotoDecision: String, Codable, Equatable {
-    case pending // 보류 (아직 결정 안 함)
-    case trashed // 임시 삭제 (복구 가능)
-    case kept // 보관 (미래 확장용)
+    case undecided      // 아직 결정하지 않음 (초기 상태)
+    case kept           // 보관함 (왼쪽 스와이프)
+    case trashed        // 임시 삭제 (오른쪽 스와이프)
 }

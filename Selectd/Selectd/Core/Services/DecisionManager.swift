@@ -31,7 +31,7 @@ final class DecisionManager {
     
     /// 특정 사진의 결정 상태 가져오기
     func getDecision(for assetID: String) -> PhotoDecision {
-        decisions[assetID] ?? .pending
+        decisions[assetID] ?? .undecided
     }
     
     /// 임시 삭제된 사진 ID 목록
@@ -41,16 +41,23 @@ final class DecisionManager {
             .map { $0.key }
     }
     
-    /// 보류 상태 사진 ID 목록
-    func getPendingAssetIDs() -> [String] {
+    /// 보관된 사진 ID 목록
+    func getKeptAssetIDs() -> [String] {
         decisions
-            .filter { $0.value == .pending }
+            .filter { $0.value == .kept }
             .map { $0.key }
     }
     
-    /// 결정 취소 (복구)
+    /// 아직 결정하지 않은 사진 ID 목록
+    func getUndecidedAssetIDs() -> [String] {
+        decisions
+            .filter { $0.value == .undecided }
+            .map { $0.key }
+    }
+    
+    /// 결정 취소 (초기 상태로 복구)
     func undoDecision(for assetID: String) {
-        decisions[assetID] = .pending
+        decisions[assetID] = .undecided
         saveDecisions()
     }
     
@@ -62,10 +69,10 @@ final class DecisionManager {
         saveDecisions()
     }
     
-    /// 여러 사진 복구하기
+    /// 여러 사진 복구 (초기 상태로)
     func batchRestore(assetIDs: [String]) {
         for id in assetIDs {
-            decisions[id] = .pending
+            decisions[id] = .undecided
         }
         saveDecisions()
     }

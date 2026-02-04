@@ -14,7 +14,7 @@ struct PhotoItem: Identifiable, Equatable {
     let asset: PHAsset
     var decision: PhotoDecision
     
-    init(asset: PHAsset, decision: PhotoDecision = .pending) {
+    init(asset: PHAsset, decision: PhotoDecision = .undecided) {
         self.id = asset.localIdentifier
         self.asset = asset
         self.decision = decision

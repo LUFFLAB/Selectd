@@ -8,63 +8,107 @@
 import Photos
 import SwiftUI
 
+/// Tinder 스타일 카드 스택으로 사진을 한 장씩 결정하는 뷰 (MVVM)
 struct HomeView: View {
     @Environment(PhotoLibraryService.self) private var photoService
     @Environment(DecisionManager.self) private var decisionManager
     
-    @State private var photoItems: [PhotoItem] = []
-    @State private var currentCardIndex: Int = 0
-    
-    private let cardStackCount = 3 // 동시에 보여줄 카드 개수
+    @State private var viewModel: HomeViewModel?
+    @State private var currentSwipeOffset: CGFloat = 0
     
     var body: some View {
         NavigationStack {
-            ZStack {
-                if photoItems.isEmpty {
-                    emptyStateView
-                } else if currentCardIndex < photoItems.count {
-                    cardStackView
+            Group {
+                if let viewModel = viewModel {
+                    contentView(viewModel: viewModel)
                 } else {
-                    completionView
+                    ProgressView()
                 }
             }
             .navigationTitle("사진 정리")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    progressText
+                    if let viewModel = viewModel, viewModel.hasPhotos {
+                        Text(viewModel.progressText)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
             .task {
-                await loadPhotos()
+                if viewModel == nil {
+                    viewModel = HomeViewModel(
+                        photoService: photoService,
+                        decisionManager: decisionManager
+                    )
+                    await viewModel?.loadPhotos()
+                }
             }
+        }
+    }
+    
+    // MARK: - Content View
+    
+    @ViewBuilder
+    private func contentView(viewModel: HomeViewModel) -> some View {
+        ZStack {
+            if !viewModel.hasPhotos {
+                emptyStateView
+            } else if viewModel.isCompleted {
+                completionView(viewModel: viewModel)
+            } else {
+                cardStackContainer(viewModel: viewModel)
+            }
+        }
+    }
+    
+    // MARK: - Card Stack Container with Side Indicators
+    
+    @ViewBuilder
+    private func cardStackContainer(viewModel: HomeViewModel) -> some View {
+        ZStack {
+            // 배경 색상
+            Color(.systemGroupedBackground)
+                .ignoresSafeArea()
+            
+            // 카드 스택 (인디케이터를 카드 내부로 이동)
+            cardStackView(viewModel: viewModel)
         }
     }
     
     // MARK: - Card Stack View
     
     @ViewBuilder
-    private var cardStackView: some View {
+    private func cardStackView(viewModel: HomeViewModel) -> some View {
         ZStack {
-            ForEach(visibleCardIndices, id: \.self) { index in
+            ForEach(viewModel.visibleCardIndices, id: \.self) { index in
                 PhotoCardView(
-                    photoItem: photoItems[index],
+                    photoItem: viewModel.photoItems[index],
                     onSwipeLeft: {
-                        handleSwipeLeft(at: index)
+                        viewModel.handleSwipeLeft(at: index)
                     },
                     onSwipeRight: {
-                        handleSwipeRight(at: index)
+                        viewModel.handleSwipeRight(at: index)
+                    },
+                    swipeOffset: index == viewModel.currentCardIndex ? currentSwipeOffset : 0,
+                    onSwipeChanged: { offset in
+                        if index == viewModel.currentCardIndex {
+                            currentSwipeOffset = offset
+                        }
                     }
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 40)
-                .zIndex(Double(photoItems.count - index))
-                .scaleEffect(scaleForCard(at: index))
-                .offset(y: offsetForCard(at: index))
+                .zIndex(Double(viewModel.photoItems.count - index))
+                .scaleEffect(viewModel.scaleForCard(at: index))
+                .offset(y: viewModel.offsetForCard(at: index))
             }
         }
     }
+    
+
     
     // MARK: - Empty & Completion Views
     
@@ -81,7 +125,7 @@ struct HomeView: View {
     }
     
     @ViewBuilder
-    private var completionView: some View {
+    private func completionView(viewModel: HomeViewModel) -> some View {
         VStack(spacing: 20) {
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: 80))
@@ -91,7 +135,7 @@ struct HomeView: View {
                 .fontWeight(.semibold)
             
             Button {
-                resetAndReload()
+                viewModel.resetAndReload()
             } label: {
                 Text("처음부터 다시")
                     .font(.headline)
@@ -102,73 +146,6 @@ struct HomeView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12))
             }
             .padding(.top, 20)
-        }
-    }
-    
-    @ViewBuilder
-    private var progressText: some View {
-        if !photoItems.isEmpty {
-            Text("\(currentCardIndex + 1) / \(photoItems.count)")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-        }
-    }
-    
-    // MARK: - Private Methods
-    
-    private var visibleCardIndices: [Int] {
-        let start = currentCardIndex
-        let end = min(start + cardStackCount, photoItems.count)
-        return Array(start ..< end)
-    }
-    
-    private func scaleForCard(at index: Int) -> CGFloat {
-        let position = index - currentCardIndex
-        return 1.0 - (CGFloat(position) * 0.05)
-    }
-    
-    private func offsetForCard(at index: Int) -> CGFloat {
-        let position = index - currentCardIndex
-        return CGFloat(position) * 10
-    }
-    
-    private func handleSwipeLeft(at index: Int) {
-        let photoItem = photoItems[index]
-        decisionManager.recordDecision(for: photoItem.id, decision: .pending)
-        moveToNextCard()
-    }
-    
-    private func handleSwipeRight(at index: Int) {
-        let photoItem = photoItems[index]
-        decisionManager.recordDecision(for: photoItem.id, decision: .trashed)
-        moveToNextCard()
-    }
-    
-    private func moveToNextCard() {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-            currentCardIndex += 1
-            decisionManager.moveToNext()
-        }
-    }
-    
-    private func loadPhotos() async {
-        await photoService.fetchPhotos()
-        
-        // PHAsset을 PhotoItem으로 변환
-        photoItems = photoService.assets.map { asset in
-            let decision = decisionManager.getDecision(for: asset.localIdentifier)
-            return PhotoItem(asset: asset, decision: decision)
-        }
-        
-        // 이미 결정된 사진은 건너뛰기
-        currentCardIndex = decisionManager.currentIndex
-    }
-    
-    private func resetAndReload() {
-        currentCardIndex = 0
-        decisionManager.resetAllDecisions()
-        Task {
-            await loadPhotos()
         }
     }
 }
