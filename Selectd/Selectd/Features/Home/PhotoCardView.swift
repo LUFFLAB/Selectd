@@ -36,9 +36,7 @@ struct PhotoCardView: View {
                 if let image = image {
                     Image(uiImage: image)
                         .resizable()
-                        .scaledToFill()
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                        .clipShape(RoundedRectangle(cornerRadius: 20))
+                        .scaledToFit()
                 }
                 
                 // 미묘한 색상 오버레이 (Apple Mail 스타일)
