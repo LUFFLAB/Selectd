@@ -24,7 +24,6 @@ final class TrashViewModel {
     private(set) var isDeleting: Bool = false
     
     // Alert states
-    var showDeleteConfirmation: Bool = false
     var showDeleteResult: Bool = false
     var deleteMessage: String = ""
     
@@ -104,10 +103,6 @@ final class TrashViewModel {
         trashedPhotoItems.removeAll { selectedAssetIDs.contains($0.id) }
         selectedAssetIDs.removeAll()
         isEditMode = false
-    }
-    
-    func requestDelete() {
-        showDeleteConfirmation = true
     }
     
     func permanentlyDeleteSelected() async {

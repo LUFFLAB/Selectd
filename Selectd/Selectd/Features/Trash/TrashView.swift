@@ -5,10 +5,9 @@
 //  Created by bishoe01 on 2/4/26.
 //
 
-import SwiftUI
 import Photos
+import SwiftUI
 
-/// 임시 삭제된 사진을 관리하는 뷰 (MVVM + UX 개선)
 struct TrashView: View {
     @Environment(PhotoLibraryService.self) private var photoService
     @Environment(DecisionManager.self) private var decisionManager
@@ -51,29 +50,19 @@ struct TrashView: View {
                         decisionManager: decisionManager,
                         trashManager: trashManager
                     )
+                }
+            }
+            .onAppear {
+                Task {
                     await viewModel?.loadTrashedPhotos()
                 }
             }
-            .alert("사진 삭제", isPresented: Binding(
-                get: { viewModel?.showDeleteConfirmation ?? false },
-                set: { viewModel?.showDeleteConfirmation = $0 }
-            )) {
-                Button("취소", role: .cancel) { }
-                Button("영구 삭제", role: .destructive) {
-                    Task {
-                        await viewModel?.permanentlyDeleteSelected()
-                    }
-                }
-            } message: {
-                if let count = viewModel?.selectedCount {
-                    Text("\(count)장의 사진을 영구적으로 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.")
-                }
-            }
+
             .alert("완료", isPresented: Binding(
                 get: { viewModel?.showDeleteResult ?? false },
                 set: { viewModel?.showDeleteResult = $0 }
             )) {
-                Button("확인", role: .cancel) { }
+                Button("확인", role: .cancel) {}
             } message: {
                 Text(viewModel?.deleteMessage ?? "")
             }
@@ -178,7 +167,9 @@ struct TrashView: View {
             
             // 삭제 버튼
             Button {
-                viewModel.requestDelete()
+                Task {
+                    await viewModel.permanentlyDeleteSelected()
+                }
             } label: {
                 VStack(spacing: 4) {
                     Image(systemName: "trash")
