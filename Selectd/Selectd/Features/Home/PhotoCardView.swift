@@ -36,24 +36,21 @@ struct PhotoCardView: View {
                 if let image = image {
                     Image(uiImage: image)
                         .resizable()
-                        .scaledToFill()
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                        .clipShape(RoundedRectangle(cornerRadius: 20))
+                        .scaledToFit()
                 }
                 
-                // 미묘한 색상 오버레이 (Apple Mail 스타일)
                 if swipeOffset != 0 {
                     RoundedRectangle(cornerRadius: 20)
                         .fill(swipeOverlayColor)
                         .opacity(swipeOverlayOpacity)
                 }
                 
-                // 로딩 인디케이터
+                // 로딩
                 if !isImageLoaded {
                     ProgressView()
                 }
                 
-                // 스와이프 방향 아이콘 (카드 모서리)
+                // 스와이프 방향에 따른 symbol
                 swipeIndicator
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
