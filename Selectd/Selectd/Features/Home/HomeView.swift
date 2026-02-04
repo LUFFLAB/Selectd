@@ -28,6 +28,14 @@ struct HomeView: View {
             .navigationTitle("사진 정리")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                // 앨범 선택 드롭다운
+                ToolbarItem(placement: .topBarLeading) {
+                    if let viewModel = viewModel {
+                        albumPicker(viewModel: viewModel)
+                    }
+                }
+                
+                // 진행 상황
                 ToolbarItem(placement: .topBarTrailing) {
                     if let viewModel = viewModel, viewModel.hasPhotos {
                         Text(viewModel.progressText)
@@ -42,6 +50,7 @@ struct HomeView: View {
                         photoService: photoService,
                         decisionManager: decisionManager
                     )
+                    await viewModel?.loadAlbums()
                     await viewModel?.loadPhotos()
                 }
             }
@@ -83,32 +92,72 @@ struct HomeView: View {
     private func cardStackView(viewModel: HomeViewModel) -> some View {
         ZStack {
             ForEach(viewModel.visibleCardIndices, id: \.self) { index in
-                PhotoCardView(
-                    photoItem: viewModel.photoItems[index],
-                    onSwipeLeft: {
-                        viewModel.handleSwipeLeft(at: index)
-                    },
-                    onSwipeRight: {
-                        viewModel.handleSwipeRight(at: index)
-                    },
-                    swipeOffset: index == viewModel.currentCardIndex ? currentSwipeOffset : 0,
-                    onSwipeChanged: { offset in
-                        if index == viewModel.currentCardIndex {
-                            currentSwipeOffset = offset
+                if index < viewModel.photoItems.count {
+                    PhotoCardView(
+                        photoItem: viewModel.photoItems[index],
+                        onSwipeLeft: {
+                            viewModel.handleSwipeLeft(at: index)
+                        },
+                        onSwipeRight: {
+                            viewModel.handleSwipeRight(at: index)
+                        },
+                        swipeOffset: index == viewModel.currentCardIndex ? currentSwipeOffset : 0,
+                        onSwipeChanged: { offset in
+                            if index == viewModel.currentCardIndex {
+                                currentSwipeOffset = offset
+                            }
                         }
-                    }
-                )
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 40)
-                .zIndex(Double(viewModel.photoItems.count - index))
-                .scaleEffect(viewModel.scaleForCard(at: index))
-                .offset(y: viewModel.offsetForCard(at: index))
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 40)
+                    .zIndex(Double(viewModel.photoItems.count - index))
+                    .scaleEffect(viewModel.scaleForCard(at: index))
+                    .offset(y: viewModel.offsetForCard(at: index))
+                }
             }
         }
     }
     
 
+    
+    // MARK: - Album Picker
+    
+    @ViewBuilder
+    private func albumPicker(viewModel: HomeViewModel) -> some View {
+        Menu {
+            ForEach(viewModel.albums) { album in
+                Button {
+                    Task {
+                        // 스와이프 offset 초기화
+                        currentSwipeOffset = 0
+                        // 앨범 선택 및 사진 로드
+                        await viewModel.selectAlbum(album)
+                    }
+                } label: {
+                    HStack {
+                        Text(album.title)
+                        Spacer()
+                        Text("\(album.photoCount)")
+                            .foregroundStyle(.secondary)
+                        if album.id == viewModel.selectedAlbum.id {
+                            Image(systemName: "checkmark")
+                        }
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "folder.fill")
+                    .font(.subheadline)
+                Text(viewModel.selectedAlbum.title)
+                    .font(.subheadline)
+                Image(systemName: "chevron.down")
+                    .font(.caption)
+            }
+            .foregroundStyle(.primary)
+        }
+    }
     
     // MARK: - Empty & Completion Views
     

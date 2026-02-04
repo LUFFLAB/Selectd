@@ -12,14 +12,76 @@ import UIKit
 @MainActor
 final class PhotoLibraryService {
     private(set) var assets: [PHAsset] = []
+    private(set) var albums: [PhotoAlbum] = []
     private let imageManager = PHCachingImageManager()
 
-    // 사진가져오기
-    func fetchPhotos() async {
+    func fetchAlbums() async {
+        var fetchedAlbums: [PhotoAlbum] = []
+        
+        // 기본 앨범
+        let allPhotosCount = PHAsset.fetchAssets(with: .image, options: nil).count
+        fetchedAlbums.append(PhotoAlbum(
+            id: "all_photos",
+            title: "모든 사진",
+            assetCollection: nil,
+            photoCount: allPhotosCount
+        ))
+        
+        // 스마트 앨범
+        let smartAlbums = PHAssetCollection.fetchAssetCollections(
+            with: .smartAlbum,
+            subtype: .any,
+            options: nil
+        )
+        
+        smartAlbums.enumerateObjects { collection, _, _ in
+            let count = PHAsset.fetchAssets(in: collection, options: nil).count
+            if count > 0 {
+                fetchedAlbums.append(PhotoAlbum(
+                    id: collection.localIdentifier,
+                    title: collection.localizedTitle ?? "앨범",
+                    assetCollection: collection,
+                    photoCount: count
+                ))
+            }
+        }
+        
+        // 사용자 설정 앨범
+        let userAlbums = PHAssetCollection.fetchAssetCollections(
+            with: .album,
+            subtype: .any,
+            options: nil
+        )
+        
+        userAlbums.enumerateObjects { collection, _, _ in
+            let count = PHAsset.fetchAssets(in: collection, options: nil).count
+            if count > 0 {
+                fetchedAlbums.append(PhotoAlbum(
+                    id: collection.localIdentifier,
+                    title: collection.localizedTitle ?? "앨범",
+                    assetCollection: collection,
+                    photoCount: count
+                ))
+            }
+        }
+        
+        albums = fetchedAlbums
+    }
+
+    // 사진 가져오기 (전체 또는 특정 앨범)
+    func fetchPhotos(from album: PhotoAlbum? = nil) async {
         let fetchOptions = PHFetchOptions()
         fetchOptions.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
 
-        let fetchResult = PHAsset.fetchAssets(with: .image, options: fetchOptions)
+        let fetchResult: PHFetchResult<PHAsset>
+        
+        if let album = album, let collection = album.assetCollection {
+            // 특정 앨범에서 가져오기
+            fetchResult = PHAsset.fetchAssets(in: collection, options: fetchOptions)
+        } else {
+            // 모든 사진 가져오기
+            fetchResult = PHAsset.fetchAssets(with: .image, options: fetchOptions)
+        }
 
         var fetchedAssets: [PHAsset] = []
         fetchResult.enumerateObjects { asset, _, _ in

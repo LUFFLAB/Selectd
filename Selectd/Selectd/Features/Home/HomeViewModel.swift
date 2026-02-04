@@ -20,6 +20,8 @@ final class HomeViewModel {
     private(set) var photoItems: [PhotoItem] = []
     private(set) var currentCardIndex: Int = 0
     private(set) var isLoading: Bool = false
+    private(set) var albums: [PhotoAlbum] = []
+    var selectedAlbum: PhotoAlbum = .allPhotos
     
     // MARK: - Computed Properties
     
@@ -37,6 +39,9 @@ final class HomeViewModel {
     }
     
     var visibleCardIndices: [Int] {
+        guard hasPhotos else { return [] }
+        guard currentCardIndex < photoItems.count else { return [] }
+        
         let cardStackCount = 3
         let start = currentCardIndex
         let end = min(start + cardStackCount, photoItems.count)
@@ -52,11 +57,28 @@ final class HomeViewModel {
     
     // MARK: - Public Methods
     
+    func loadAlbums() async {
+        await photoService.fetchAlbums()
+        albums = photoService.albums
+    }
+    
+    func selectAlbum(_ album: PhotoAlbum) async {
+        // 폴더 변경시 이전 상태 초기화
+        photoItems = []
+        currentCardIndex = 0
+        
+        // 앨범 변경
+        selectedAlbum = album
+        
+        // 새 사진 로드
+        await loadPhotos()
+    }
+    
     func loadPhotos() async {
         isLoading = true
         defer { isLoading = false }
         
-        await photoService.fetchPhotos()
+        await photoService.fetchPhotos(from: selectedAlbum)
         
         // PHAsset을 PhotoItem으로 변환, undecided인 것만 필터링
         photoItems = photoService.assets.compactMap { asset in
