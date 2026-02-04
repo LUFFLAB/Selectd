@@ -39,6 +39,7 @@ struct PhotoCardView: View {
                         .scaledToFit()
                 }
                 
+                // 색상 오버레이
                 if swipeOffset != 0 {
                     RoundedRectangle(cornerRadius: 20)
                         .fill(swipeOverlayColor)
@@ -53,6 +54,10 @@ struct PhotoCardView: View {
                 // 스와이프 방향에 따른 symbol
                 swipeIndicator
             }
+            .overlay(
+                RoundedRectangle(cornerRadius: 20)
+                    .strokeBorder(swipeBorderColor, lineWidth: swipeBorderWidth)
+            )
             .frame(width: geometry.size.width, height: geometry.size.height)
             .offset(offset)
             .rotationEffect(.degrees(Double(offset.width / 20)))
@@ -120,6 +125,16 @@ struct PhotoCardView: View {
     private var swipeIndicatorOpacity: Double {
         let progress = abs(swipeOffset) / swipeThreshold
         return min(progress, 1.0)
+    }
+    
+    private var swipeBorderColor: Color {
+        guard swipeOffset != 0 else { return .clear }
+        return swipeOffset < 0 ? .green : .red
+    }
+    
+    private var swipeBorderWidth: CGFloat {
+        let progress = abs(swipeOffset) / swipeThreshold
+        return min(progress * 4, 4) // 최대 4pt
     }
     
     // MARK: - Private Methods
