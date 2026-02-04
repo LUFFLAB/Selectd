@@ -108,6 +108,7 @@ struct HomeView: View {
                             }
                         }
                     )
+                    .id(viewModel.photoItems[index].id) // 고유 ID 뷰 식별 (앨범 변경시 최상단 카드 변경)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(.horizontal, 20)
                     .padding(.vertical, 40)
@@ -118,8 +119,6 @@ struct HomeView: View {
             }
         }
     }
-    
-
     
     // MARK: - Album Picker
     
