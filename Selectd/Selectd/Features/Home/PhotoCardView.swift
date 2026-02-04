@@ -5,8 +5,8 @@
 //  Created by bishoe01 on 2/4/26.
 //
 
-import SwiftUI
 import Photos
+import SwiftUI
 
 /// Tinder 스타일의 사진 카드 (Apple Mail 스타일 인디케이터)
 struct PhotoCardView: View {
@@ -16,6 +16,7 @@ struct PhotoCardView: View {
     let onSwipeLeft: () -> Void
     let onSwipeRight: () -> Void
     let swipeOffset: CGFloat
+    let onSwipeChanged: (CGFloat) -> Void
     
     @State private var offset: CGSize = .zero
     @State private var image: UIImage?
@@ -62,6 +63,7 @@ struct PhotoCardView: View {
                 DragGesture()
                     .onChanged { gesture in
                         offset = gesture.translation
+                        onSwipeChanged(gesture.translation.width)
                     }
                     .onEnded { gesture in
                         handleSwipeEnd(translation: gesture.translation, geometry: geometry)
@@ -73,32 +75,30 @@ struct PhotoCardView: View {
         }
     }
     
-    // MARK: - Swipe Indicator (Corner Icon)
+    // MARK: - Swipe Indicator (Top Center Icon)
     
     @ViewBuilder
     private var swipeIndicator: some View {
         if abs(swipeOffset) > 20 {
             VStack {
                 HStack {
+                    Spacer()
+                    
                     if swipeOffset < 0 {
-                        // 왼쪽 스와이프: 보관 (좌상단)
                         Image(systemName: "heart.fill")
                             .font(.system(size: 32))
                             .foregroundStyle(.green)
-                            .padding(20)
+                            .padding(.top, 20)
+                            .opacity(swipeIndicatorOpacity)
+                    } else if swipeOffset > 0 {
+                        Image(systemName: "trash.fill")
+                            .font(.system(size: 32))
+                            .foregroundStyle(.red)
+                            .padding(.top, 20)
                             .opacity(swipeIndicatorOpacity)
                     }
                     
                     Spacer()
-                    
-                    if swipeOffset > 0 {
-                        // 오른쪽 스와이프: 삭제 (우상단)
-                        Image(systemName: "trash.fill")
-                            .font(.system(size: 32))
-                            .foregroundStyle(.red)
-                            .padding(20)
-                            .opacity(swipeIndicatorOpacity)
-                    }
                 }
                 Spacer()
             }
@@ -139,7 +139,7 @@ struct PhotoCardView: View {
                     height: translation.height
                 )
             } completion: {
-                // 애니메이션 완료 후 콜백 실행
+                onSwipeChanged(0)
                 if swipeDistance > 0 {
                     onSwipeRight() // 삭제
                 } else {
@@ -151,12 +151,12 @@ struct PhotoCardView: View {
             withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
                 offset = .zero
             }
+            onSwipeChanged(0)
         }
     }
     
     private func loadImage(size: CGSize) async {
-        // iOS 26에서는 고정 스케일 대신 적응형 크기 사용
-        let scale: CGFloat = 3.0 // 고해상도 디스플레이 기준
+        let scale: CGFloat = 3.0
         let targetSize = CGSize(
             width: size.width * scale,
             height: size.height * scale
@@ -177,7 +177,8 @@ struct PhotoCardView: View {
         ),
         onSwipeLeft: { print("Swiped Left - Keep") },
         onSwipeRight: { print("Swiped Right - Trash") },
-        swipeOffset: 0
+        swipeOffset: 0,
+        onSwipeChanged: { offset in print("Offset: \(offset)") }
     )
     .environment(PhotoLibraryService())
     .frame(height: 600)
