@@ -40,7 +40,7 @@ final class HomeViewModel {
         let cardStackCount = 3
         let start = currentCardIndex
         let end = min(start + cardStackCount, photoItems.count)
-        return Array(start..<end)
+        return Array(start ..< end)
     }
     
     // MARK: - Initialization
@@ -58,14 +58,19 @@ final class HomeViewModel {
         
         await photoService.fetchPhotos()
         
-        // PHAsset을 PhotoItem으로 변환
-        photoItems = photoService.assets.map { asset in
+        // PHAsset을 PhotoItem으로 변환, undecided인 것만 필터링
+        photoItems = photoService.assets.compactMap { asset in
             let decision = decisionManager.getDecision(for: asset.localIdentifier)
-            return PhotoItem(asset: asset, decision: decision)
+            // 이미 결정된 사진(kept, trashed) 제외
+            if decision == .undecided {
+                return PhotoItem(asset: asset, decision: decision)
+            } else {
+                return nil
+            }
         }
         
-        // 이미 결정된 사진은 건너뛰기
-        currentCardIndex = decisionManager.currentIndex
+        // 항상 첫 번째 카드부터 시작
+        currentCardIndex = 0
     }
     
     func handleSwipeLeft(at index: Int) {
