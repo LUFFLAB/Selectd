@@ -50,4 +50,43 @@ final class PhotoLibraryService {
             }
         }
     }
+    
+    // 카드뷰용 고해상도 이미지 로드
+    func loadFullSizeImage(
+        for asset: PHAsset,
+        targetSize: CGSize,
+        completion: @escaping (UIImage?) -> Void
+    ) {
+        let options = PHImageRequestOptions()
+        options.deliveryMode = .highQualityFormat
+        options.isNetworkAccessAllowed = true
+        options.isSynchronous = false
+        
+        imageManager.requestImage(
+            for: asset,
+            targetSize: targetSize,
+            contentMode: .aspectFill,
+            options: options
+        ) { image, _ in
+            Task { @MainActor in
+                completion(image)
+            }
+        }
+    }
+    
+    // 특정 ID로 PHAsset 찾기
+    func fetchAsset(by localIdentifier: String) -> PHAsset? {
+        let result = PHAsset.fetchAssets(withLocalIdentifiers: [localIdentifier], options: nil)
+        return result.firstObject
+    }
+    
+    // 여러 ID로 PHAsset 배열 찾기
+    func fetchAssets(by localIdentifiers: [String]) -> [PHAsset] {
+        let result = PHAsset.fetchAssets(withLocalIdentifiers: localIdentifiers, options: nil)
+        var assets: [PHAsset] = []
+        result.enumerateObjects { asset, _, _ in
+            assets.append(asset)
+        }
+        return assets
+    }
 }

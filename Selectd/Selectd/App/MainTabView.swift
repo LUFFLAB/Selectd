@@ -13,36 +13,35 @@ struct MainTabView: View {
     var body: some View {
         TabView(selection: $selectedTab) {
             Tab(
-                "Home",
-                systemImage: "house",
+                "정리하기",
+                systemImage: "square.stack.3d.up",
                 value: .home
             ) {
                 HomeView()
             }
 
             Tab(
-                "Library",
+                "라이브러리",
                 systemImage: "photo.on.rectangle",
                 value: .library
             ) {
-                Text("Library")
+                LibraryView()
             }
 
             Tab(
-                "Review",
-                systemImage: "checklist",
-                value: .review
+                "임시 삭제",
+                systemImage: "trash",
+                value: .trash
             ) {
-                Text("Review")
+                TrashView()
             }
 
             Tab(
-                "Settings",
+                "설정",
                 systemImage: "gearshape",
-                value: .settings,
-                role: .search
+                value: .settings
             ) {
-                Text("Settings")
+                Text("설정")
             }
         }
     }
@@ -53,5 +52,5 @@ struct MainTabView: View {
 }
 
 enum AppTab: Int {
-    case home, library, review, settings
+    case home, library, trash, settings
 }
