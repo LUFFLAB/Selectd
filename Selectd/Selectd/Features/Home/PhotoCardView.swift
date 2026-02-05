@@ -209,8 +209,7 @@ struct PhotoCardView: View {
     
     private func formatDate(_ date: Date) -> String {
         let formatter = DateFormatter()
-        formatter.dateStyle = .short
-        formatter.timeStyle = .none
+        formatter.dateFormat = "yyyy.MM.dd"
         return formatter.string(from: date)
     }
     
@@ -274,16 +273,17 @@ private struct PhotoMetadataView: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Label {
-                Text(fileSizeText)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } icon: {
-                Image(systemName: "doc")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            if let dateText {
+                Label {
+                    Text(dateText)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } icon: {
+                    Image(systemName: "calendar")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
-
             Spacer()
 
             Label {
@@ -299,18 +299,16 @@ private struct PhotoMetadataView: View {
 
             Spacer()
 
-            if let dateText {
-                Label {
-                    Text(dateText)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } icon: {
-                    Image(systemName: "calendar")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+            Label {
+                Text(fileSizeText)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } icon: {
+                Image(systemName: "doc")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
-        }
+         }
     }
 }
 
