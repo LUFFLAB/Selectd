@@ -103,14 +103,20 @@ struct HomeView: View {
             .frame(maxHeight: .infinity)
             
             // 액션 바 (실행취소/즐겨찾기/폴더이동)
-            actionBar(viewModel: viewModel)
-                .frame(height: 60)
-                .background(Color(.systemBackground))
+            VStack(spacing: 0) {
+                Divider()
+                actionBar(viewModel: viewModel)
+                    .frame(height: 60)
+                    .background(Color(.systemBackground))
+            }
             
             // 썸네일 미리보기 영역 (하단)
-            upcomingPhotosPreview(viewModel: viewModel)
-                .frame(height: 100)
-                .background(Color(.systemBackground))
+            VStack(spacing: 0) {
+                Divider()
+                upcomingPhotosPreview(viewModel: viewModel)
+                    .frame(height: 100)
+                    .background(Color(.systemBackground))
+            }
         }
     }
     
@@ -138,8 +144,8 @@ struct HomeView: View {
                     )
                     .id(viewModel.photoItems[index].id) // 고유 ID 뷰 식별 (앨범 변경시 최상단 카드 변경)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 40)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 20)
                     .zIndex(Double(viewModel.photoItems.count - index))
                     .scaleEffect(viewModel.scaleForCard(at: index))
                     .offset(y: viewModel.offsetForCard(at: index))

@@ -12,6 +12,7 @@ import SwiftUI
 /// Tinder 스타일의 사진 카드 (Apple Mail 스타일 인디케이터)
 struct PhotoCardView: View {
     @Environment(PhotoLibraryService.self) private var photoService
+    @Environment(\.colorScheme) private var colorScheme
     
     let photoItem: PhotoItem
     let onSwipeLeft: () -> Void
@@ -43,6 +44,7 @@ struct PhotoCardView: View {
                         Image(uiImage: image)
                             .resizable()
                             .scaledToFit()
+                            .padding(8)
                     }
                     
                     if swipeOffset != 0 {
@@ -63,9 +65,13 @@ struct PhotoCardView: View {
             .clipShape(RoundedRectangle(cornerRadius: 20))
             .overlay(
                 RoundedRectangle(cornerRadius: 20)
-                    .strokeBorder(swipeBorderColor, lineWidth: swipeBorderWidth)
+                    .strokeBorder(swipeBorderColor != .clear ? swipeBorderColor : Color(.separator).opacity(0.3), lineWidth: swipeBorderColor != .clear ? swipeBorderWidth : 0.5)
             )
-            .shadow(radius: 8)
+            .background(
+                RoundedRectangle(cornerRadius: 20)
+                    .fill(Color(.systemBackground))
+            )
+            .shadow(color: colorScheme == .dark ? .accentColor.opacity(0.15) : .black.opacity(0.1), radius: 4)
             .frame(width: geometry.size.width, height: geometry.size.height)
             .offset(offset)
             .rotationEffect(.degrees(Double(offset.width / 20)))
