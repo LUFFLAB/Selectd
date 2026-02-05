@@ -23,10 +23,6 @@ final class TrashViewModel {
     var isEditMode: Bool = false
     private(set) var isDeleting: Bool = false
     
-    // Alert states
-    var showDeleteResult: Bool = false
-    var deleteMessage: String = ""
-    
     // MARK: - Computed Properties
     
     var hasPhotos: Bool {
@@ -113,21 +109,16 @@ final class TrashViewModel {
         let result = await trashManager.permanentlyDelete(assets: assetsToDelete)
         
         switch result {
-        case .success(let count):
+        case .success:
             // 결정 상태에서 제거
             decisionManager.removeDecisions(for: Array(selectedAssetIDs))
             
-            // UI에서 제거
             trashedPhotoItems.removeAll { selectedAssetIDs.contains($0.id) }
             selectedAssetIDs.removeAll()
             isEditMode = false
             
-            deleteMessage = "\(count)장의 사진이 영구적으로 삭제되었습니다."
-            showDeleteResult = true
-            
-        case .failure(let error):
-            deleteMessage = "삭제 중 오류가 발생했습니다: \(error.localizedDescription)"
-            showDeleteResult = true
+        case .failure:
+            break
         }
     }
 }

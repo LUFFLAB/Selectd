@@ -57,15 +57,6 @@ struct TrashView: View {
                     await viewModel?.loadTrashedPhotos()
                 }
             }
-
-            .alert("완료", isPresented: Binding(
-                get: { viewModel?.showDeleteResult ?? false },
-                set: { viewModel?.showDeleteResult = $0 }
-            )) {
-                Button("확인", role: .cancel) {}
-            } message: {
-                Text(viewModel?.deleteMessage ?? "")
-            }
         }
         .safeAreaInset(edge: .bottom) {
             if let viewModel = viewModel, viewModel.isEditMode && viewModel.hasSelection {
