@@ -29,7 +29,7 @@ struct MainTabView: View {
             }
 
             Tab(
-                "임시 삭제",
+                "휴지통",
                 systemImage: "trash",
                 value: .trash
             ) {

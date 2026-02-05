@@ -26,11 +26,12 @@ struct TrashView: View {
             Group {
                 if let viewModel = viewModel {
                     contentView(viewModel: viewModel)
+                        
                 } else {
                     ProgressView()
                 }
             }
-            .navigationTitle("임시 삭제")
+            .navigationTitle("휴지통")
             .toolbar {
                 if let viewModel = viewModel, viewModel.hasPhotos {
                     ToolbarItem(placement: .topBarLeading) {
@@ -50,13 +51,8 @@ struct TrashView: View {
                         decisionManager: decisionManager,
                         trashManager: trashManager
                     )
-                    await viewModel?.loadTrashedPhotos()
                 }
-            }
-            .onAppear {
-                Task {
-                    await viewModel?.loadTrashedPhotos()
-                }
+                await viewModel?.loadTrashedPhotos()
             }
             .fullScreenCover(item: Binding(
                 get: { viewModel?.selectedPhotoForViewing },
@@ -65,6 +61,7 @@ struct TrashView: View {
                 FullScreenPhotoViewer(photoItem: photoItem)
             }
         }
+
         .safeAreaInset(edge: .bottom) {
             if let viewModel = viewModel, viewModel.isEditMode && viewModel.hasSelection {
                 customToolbar(viewModel: viewModel)
@@ -92,6 +89,7 @@ struct TrashView: View {
                         }
                     }
                 }
+                .safeAreaPadding(.bottom, 70)
             }
         }
     }
