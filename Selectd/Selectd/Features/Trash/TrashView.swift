@@ -50,6 +50,7 @@ struct TrashView: View {
                         decisionManager: decisionManager,
                         trashManager: trashManager
                     )
+                    await viewModel?.loadTrashedPhotos()
                 }
             }
             .onAppear {
