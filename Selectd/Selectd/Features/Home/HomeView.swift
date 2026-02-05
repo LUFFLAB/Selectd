@@ -103,14 +103,20 @@ struct HomeView: View {
             .frame(maxHeight: .infinity)
             
             // 액션 바 (실행취소/즐겨찾기/폴더이동)
-            actionBar(viewModel: viewModel)
-                .frame(height: 60)
-                .background(Color(.systemBackground))
+            VStack(spacing: 0) {
+                Divider()
+                actionBar(viewModel: viewModel)
+                    .frame(height: 60)
+                    .background(Color(.systemBackground))
+            }
             
             // 썸네일 미리보기 영역 (하단)
-            upcomingPhotosPreview(viewModel: viewModel)
-                .frame(height: 100)
-                .background(Color(.systemBackground))
+            VStack(spacing: 0) {
+                Divider()
+                upcomingPhotosPreview(viewModel: viewModel)
+                    .frame(height: 100)
+                    .background(Color(.systemBackground))
+            }
         }
     }
     
