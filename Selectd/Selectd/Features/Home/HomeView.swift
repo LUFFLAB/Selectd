@@ -257,6 +257,11 @@ struct HomeView: View {
                 HStack(spacing: 12) {
                     ForEach(Array(upcoming.enumerated()), id: \.element.id) { index, photoItem in
                         UpcomingPhotoThumbnail(photoItem: photoItem, position: index + 1)
+                            .onTapGesture {
+                                withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                                    viewModel.swapWithUpcomingPhoto(photoID: photoItem.id)
+                                }
+                            }
                     }
                 }
                 Spacer()

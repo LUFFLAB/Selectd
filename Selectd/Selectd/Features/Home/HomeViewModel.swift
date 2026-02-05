@@ -215,6 +215,17 @@ final class HomeViewModel {
         }
     }
     
+    /// 썸네일 탭시 현재 카드와 순서 바꾸기
+    func swapWithUpcomingPhoto(photoID: String) {
+        guard currentCardIndex < photoItems.count else { return }
+        
+        // 선택한 사진의 실제 인덱스
+        guard let targetIndex = photoItems.firstIndex(where: { $0.id == photoID }) else { return }
+        
+        // 현재 카드와 교환
+        photoItems.swapAt(currentCardIndex, targetIndex)
+    }
+    
     // MARK: - Private Methods
     
     private func moveToNextCard() {
