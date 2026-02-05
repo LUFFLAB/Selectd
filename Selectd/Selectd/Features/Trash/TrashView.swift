@@ -57,6 +57,12 @@ struct TrashView: View {
                     await viewModel?.loadTrashedPhotos()
                 }
             }
+            .fullScreenCover(item: Binding(
+                get: { viewModel?.selectedPhotoForViewing },
+                set: { if let viewModel = viewModel { viewModel.selectedPhotoForViewing = $0 } }
+            )) { photoItem in
+                FullScreenPhotoViewer(photoItem: photoItem)
+            }
         }
         .safeAreaInset(edge: .bottom) {
             if let viewModel = viewModel, viewModel.isEditMode && viewModel.hasSelection {
@@ -231,6 +237,102 @@ struct TrashedPhotoCell: View {
             photoService.loadThumbnail(for: photoItem.asset) { image in
                 thumbnail = image
             }
+        }
+    }
+}
+
+// MARK: - Full Screen Photo Viewer
+
+struct FullScreenPhotoViewer: View {
+    @Environment(PhotoLibraryService.self) private var photoService
+    @Environment(\.dismiss) private var dismiss
+    
+    let photoItem: PhotoItem
+    @State private var fullImage: UIImage?
+    @State private var scale: CGFloat = 1.0
+    @State private var lastScale: CGFloat = 1.0
+    @State private var offset: CGSize = .zero
+    @State private var lastOffset: CGSize = .zero
+    
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            
+            if let image = fullImage {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .scaleEffect(scale)
+                    .offset(offset)
+                    .gesture(
+                        MagnificationGesture()
+                            .onChanged { value in
+                                scale = lastScale * value
+                            }
+                            .onEnded { _ in
+                                lastScale = scale
+                                if scale < 1.0 {
+                                    withAnimation {
+                                        scale = 1.0
+                                        lastScale = 1.0
+                                    }
+                                }
+                            }
+                    )
+                    .gesture(
+                        DragGesture()
+                            .onChanged { value in
+                                offset = CGSize(
+                                    width: lastOffset.width + value.translation.width,
+                                    height: lastOffset.height + value.translation.height
+                                )
+                            }
+                            .onEnded { _ in
+                                lastOffset = offset
+                            }
+                    )
+                    .onTapGesture(count: 2) {
+                        withAnimation {
+                            if scale > 1.0 {
+                                scale = 1.0
+                                lastScale = 1.0
+                                offset = .zero
+                                lastOffset = .zero
+                            } else {
+                                scale = 2.0
+                                lastScale = 2.0
+                            }
+                        }
+                    }
+            } else {
+                ProgressView()
+                    .tint(.white)
+            }
+            
+            VStack {
+                HStack {
+                    Spacer()
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.title)
+                            .foregroundStyle(.white.opacity(0.8))
+                            .padding()
+                    }
+                }
+                Spacer()
+            }
+        }
+        .task {
+            await loadFullImage()
+        }
+    }
+    
+    private func loadFullImage() async {
+        let targetSize = CGSize(width: 4000, height: 4000)
+        photoService.loadFullSizeImage(for: photoItem.asset, targetSize: targetSize) { image in
+            self.fullImage = image
         }
     }
 }

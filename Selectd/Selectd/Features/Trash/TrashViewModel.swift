@@ -22,6 +22,7 @@ final class TrashViewModel {
     var selectedAssetIDs: Set<String> = []
     var isEditMode: Bool = false
     private(set) var isDeleting: Bool = false
+    var selectedPhotoForViewing: PhotoItem? = nil
     
     // MARK: - Computed Properties
     
@@ -76,7 +77,11 @@ final class TrashViewModel {
     }
     
     func handlePhotoTap(_ photoItem: PhotoItem) {
-        guard isEditMode else { return }
+        guard isEditMode else {
+            // 편집 모드가 아니면 fullscreen으로 보기
+            selectedPhotoForViewing = photoItem
+            return
+        }
         
         if selectedAssetIDs.contains(photoItem.id) {
             selectedAssetIDs.remove(photoItem.id)
