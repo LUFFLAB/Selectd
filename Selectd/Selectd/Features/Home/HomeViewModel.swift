@@ -226,6 +226,50 @@ final class HomeViewModel {
         photoItems.swapAt(currentCardIndex, targetIndex)
     }
     
+    func createAlbumAndMove(albumTitle: String) {
+        guard currentCardIndex < photoItems.count else { return }
+        
+        let photoItem = photoItems[currentCardIndex]
+        
+        Task {
+            do {
+                // 새 앨범 생성
+                let newAlbum = try await photoService.createAlbum(title: albumTitle)
+                
+                // 생성된 앨범에 사진 추가
+                try await photoService.addAssetToAlbum(asset: photoItem.asset, album: newAlbum)
+                
+                // 결정 기록
+                decisionManager.recordDecision(
+                    for: photoItem.id,
+                    decision: .kept,
+                    movedToAlbumID: newAlbum.id
+                )
+                
+                // 앨범 목록 새로고침
+                await loadAlbums()
+                
+                moveToNextCard()
+                showMoveToAlbumSheet = false
+            } catch {
+                print("앨범 생성 및 이동 실패: \(error)")
+            }
+        }
+    }
+    
+    func deleteAlbum(_ album: PhotoAlbum) {
+        Task {
+            do {
+                try await photoService.deleteAlbum(album)
+                
+                // 앨범 목록 새로고침
+                await loadAlbums()
+            } catch {
+                print("앨범 삭제 실패: \(error)")
+            }
+        }
+    }
+    
     // MARK: - Private Methods
     
     private func moveToNextCard() {

@@ -58,12 +58,15 @@ final class PhotoLibraryService {
         userAlbums.enumerateObjects { collection, _, _ in
             let count = PHAsset.fetchAssets(in: collection, options: nil).count
             if count > 0 {
+                // 공유 앨범인지 확인
+                let isShared = collection.assetCollectionSubtype == .albumCloudShared
+                
                 fetchedAlbums.append(PhotoAlbum(
                     id: collection.localIdentifier,
                     title: collection.localizedTitle ?? "앨범",
                     assetCollection: collection,
                     photoCount: count,
-                    type: .userAlbum
+                    type: isShared ? .sharedAlbum : .userAlbum
                 ))
             }
         }
@@ -198,9 +201,51 @@ final class PhotoLibraryService {
             albumChangeRequest.removeAssets([asset] as NSArray)
         }
     }
+    
+    // 앨범 삭제
+    func deleteAlbum(_ album: PhotoAlbum) async throws {
+        guard let collection = album.assetCollection else {
+            throw PhotoLibraryError.invalidAlbum
+        }
+        
+        try await PHPhotoLibrary.shared().performChanges {
+            PHAssetCollectionChangeRequest.deleteAssetCollections([collection] as NSArray)
+        }
+    }
+    
+    // 새 앨범 생성
+    func createAlbum(title: String) async throws -> PhotoAlbum {
+        var localIdentifier: String?
+        
+        try await PHPhotoLibrary.shared().performChanges {
+            let request = PHAssetCollectionChangeRequest.creationRequestForAssetCollection(withTitle: title)
+            localIdentifier = request.placeholderForCreatedAssetCollection.localIdentifier
+        }
+        
+        guard let identifier = localIdentifier else {
+            throw PhotoLibraryError.albumCreationFailed
+        }
+        
+        // 생성된 앨범 가져오기
+        let fetchResult = PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: [identifier], options: nil)
+        guard let collection = fetchResult.firstObject else {
+            throw PhotoLibraryError.albumCreationFailed
+        }
+        
+        // 생성된 앨범을 PhotoAlbum으로 변환
+        let count = PHAsset.fetchAssets(in: collection, options: nil).count
+        return PhotoAlbum(
+            id: collection.localIdentifier,
+            title: title,
+            assetCollection: collection,
+            photoCount: count,
+            type: .userAlbum
+        )
+    }
 }
 
 enum PhotoLibraryError: Error {
     case invalidAlbum
     case permissionDenied
+    case albumCreationFailed
 }

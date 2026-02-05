@@ -13,6 +13,7 @@ enum PhotoAlbumType {
     case allPhotos      // 모든 사진
     case smartAlbum     // 시스템 스마트 앨범 (수동 편집 불가)
     case userAlbum      // 사용자 생성 앨범 (수동 편집 가능)
+    case sharedAlbum    // 공유 앨범 (삭제 불가)
 }
 
 /// 사진 앨범 정보
@@ -33,6 +34,11 @@ struct PhotoAlbum: Identifiable, Equatable {
     
     /// 폴더 이동이 가능한 앨범인지 확인
     var canMovePhotosTo: Bool {
+        type == .userAlbum || type == .sharedAlbum
+    }
+    
+    /// 앨범 삭제가 가능한지 확인
+    var canDelete: Bool {
         type == .userAlbum
     }
     

@@ -56,10 +56,17 @@ struct HomeView: View {
                     await viewModel?.loadPhotos()
                 }
             }
-            .sheet(isPresented: Binding(
-                get: { viewModel?.showMoveToAlbumSheet ?? false },
-                set: { if let viewModel = viewModel { viewModel.showMoveToAlbumSheet = $0 } }
-            )) {
+            .sheet(
+                isPresented: Binding(
+                    get: { viewModel?.showMoveToAlbumSheet ?? false },
+                    set: { if let viewModel = viewModel { viewModel.showMoveToAlbumSheet = $0 } }
+                ),
+                onDismiss: {
+                    Task {
+                        await viewModel?.loadAlbums()
+                    }
+                }
+            ) {
                 if let viewModel = viewModel {
                     MoveToAlbumSheet(viewModel: viewModel)
                 }
@@ -316,6 +323,10 @@ private struct MoveToAlbumSheet: View {
     let viewModel: HomeViewModel
     @Environment(\.dismiss) private var dismiss
     
+    @State private var showingNewAlbumAlert = false
+    @State private var newAlbumName = ""
+    @State private var albumToDelete: PhotoAlbum?
+    
     // 사용자 생성 앨범만 필터링 (스마트 앨범 제외)
     private var movableAlbums: [PhotoAlbum] {
         viewModel.albums.filter { $0.canMovePhotosTo }
@@ -335,16 +346,62 @@ private struct MoveToAlbumSheet: View {
                 }
         }
         .presentationDetents([.medium, .large])
+        .alert("새 앨범 만들기", isPresented: $showingNewAlbumAlert) {
+            TextField("앨범 이름", text: $newAlbumName)
+            Button("취소", role: .cancel) {
+                newAlbumName = ""
+            }
+            Button("생성") {
+                if !newAlbumName.isEmpty {
+                    viewModel.createAlbumAndMove(albumTitle: newAlbumName)
+                    newAlbumName = ""
+                }
+            }
+        } message: {
+            Text("사진을 저장할 새 앨범의 이름을 입력하세요")
+        }
+        .alert("앨범 삭제", isPresented: Binding(
+            get: { albumToDelete != nil },
+            set: { if !$0 { albumToDelete = nil } }
+        )) {
+            Button("취소", role: .cancel) {
+                albumToDelete = nil
+            }
+            Button("삭제", role: .destructive) {
+                if let album = albumToDelete {
+                    viewModel.deleteAlbum(album)
+                    albumToDelete = nil
+                }
+            }
+        } message: {
+            if let album = albumToDelete {
+                Text("'\(album.title)' 앨범을 삭제하시겠습니까? 앨범 내 사진은 삭제되지 않습니다.")
+            }
+        }
     }
     
     @ViewBuilder
     private var contentView: some View {
         if movableAlbums.isEmpty {
-            ContentUnavailableView(
-                "사용 가능한 앨범 없음",
-                systemImage: "folder.badge.plus",
-                description: Text("사진 앱에서 새 앨범을 만들어주세요")
-            )
+            VStack(spacing: 20) {
+                ContentUnavailableView(
+                    "사용 가능한 앨범 없음",
+                    systemImage: "folder.badge.plus",
+                    description: Text("아래 버튼으로 새 앨범을 만들어주세요")
+                )
+                
+                Button {
+                    showingNewAlbumAlert = true
+                } label: {
+                    Label("새 앨범 만들기", systemImage: "folder.badge.plus")
+                        .font(.headline)
+                        .padding()
+                        .frame(maxWidth: 200)
+                        .background(Color.blue)
+                        .foregroundStyle(.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                }
+            }
         } else {
             List {
                 ForEach(movableAlbums) { album in
@@ -357,9 +414,17 @@ private struct MoveToAlbumSheet: View {
                                 .foregroundStyle(.orange)
                             
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(album.title)
-                                    .font(.body)
-                                    .foregroundStyle(.primary)
+                                HStack(spacing: 6) {
+                                    Text(album.title)
+                                        .font(.body)
+                                        .foregroundStyle(.primary)
+                                    
+                                    if album.type == .sharedAlbum {
+                                        Image(systemName: "person.2.fill")
+                                            .font(.caption2)
+                                            .foregroundStyle(.blue)
+                                    }
+                                }
                                 
                                 Text("\(album.photoCount)장")
                                     .font(.caption)
@@ -372,6 +437,29 @@ private struct MoveToAlbumSheet: View {
                                 Image(systemName: "checkmark")
                                     .foregroundStyle(.blue)
                             }
+                        }
+                    }
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        if album.canDelete {
+                            Button(role: .destructive) {
+                                albumToDelete = album
+                            } label: {
+                                Label("삭제", systemImage: "trash")
+                            }
+                        }
+                    }
+                }
+                
+                // 새 앨범 만들기 버튼
+                Section {
+                    Button {
+                        showingNewAlbumAlert = true
+                    } label: {
+                        HStack {
+                            Image(systemName: "folder.badge.plus")
+                                .foregroundStyle(.blue)
+                            Text("새 앨범 만들기")
+                                .foregroundStyle(.blue)
                         }
                     }
                 }
