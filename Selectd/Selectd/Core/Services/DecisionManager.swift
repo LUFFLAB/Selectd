@@ -8,25 +8,62 @@
 import Foundation
 import Photos
 
+/// 사진 결정에 대한 추가 메타데이터
+struct PhotoDecisionMetadata: Codable {
+    var decision: PhotoDecision
+    var isFavorite: Bool = false
+    var movedToAlbumID: String? = nil
+}
+
+/// Undo를 위한 히스토리 아이템
+struct DecisionHistoryItem {
+    let assetID: String
+    let previousMetadata: PhotoDecisionMetadata
+}
+
 /// 사진에 대한 결정 상태를 관리
 @Observable
 @MainActor
 final class DecisionManager {
     private(set) var decisions: [String: PhotoDecision] = [:]
+    private(set) var decisionMetadata: [String: PhotoDecisionMetadata] = [:]
     private(set) var currentIndex: Int = 0
     
+    // Undo를 위한 히스토리 스택
+    private(set) var decisionHistory: [DecisionHistoryItem] = []
+    
     private let storageKey = "photo_decisions"
+    private let metadataStorageKey = "photo_decision_metadata"
     
     init() {
         loadDecisions()
+        loadMetadata()
     }
     
     // MARK: - Decision Management
     
     /// 사진에 대한 결정 기록
-    func recordDecision(for assetID: String, decision: PhotoDecision) {
+    func recordDecision(for assetID: String, decision: PhotoDecision, isFavorite: Bool = false, movedToAlbumID: String? = nil) {
+        // 이전 메타데이터 저장 (Undo용)
+        let previousMetadata = decisionMetadata[assetID] ?? PhotoDecisionMetadata(decision: .undecided)
+        
+        // 히스토리에 추가 (최대 50개까지만 저장)
+        let historyItem = DecisionHistoryItem(assetID: assetID, previousMetadata: previousMetadata)
+        decisionHistory.append(historyItem)
+        if decisionHistory.count > 50 {
+            decisionHistory.removeFirst()
+        }
+        
+        // 새로운 결정 저장
         decisions[assetID] = decision
+        decisionMetadata[assetID] = PhotoDecisionMetadata(
+            decision: decision,
+            isFavorite: isFavorite,
+            movedToAlbumID: movedToAlbumID
+        )
+        
         saveDecisions()
+        saveMetadata()
     }
     
     /// 특정 사진의 결정 상태 가져오기
@@ -88,8 +125,32 @@ final class DecisionManager {
     /// 모든 결정 초기화
     func resetAllDecisions() {
         decisions.removeAll()
+        decisionHistory.removeAll()
         currentIndex = 0
         saveDecisions()
+    }
+    
+    /// 마지막 결정 취소 (Undo)
+    /// - Returns: (assetID, 되돌려진 메타데이터)
+    func undoLastDecision() -> (assetID: String, previousMetadata: PhotoDecisionMetadata)? {
+        guard let last = decisionHistory.popLast() else { return nil }
+        
+        // 현재 메타데이터 저장 (되돌릴 내용)
+        let currentMetadata = decisionMetadata[last.assetID] ?? PhotoDecisionMetadata(decision: .kept)
+        
+        // 이전 상태로 복원
+        decisions[last.assetID] = last.previousMetadata.decision
+        decisionMetadata[last.assetID] = last.previousMetadata
+        
+        saveDecisions()
+        saveMetadata()
+        
+        return (assetID: last.assetID, previousMetadata: currentMetadata)
+    }
+    
+    /// Undo 가능 여부
+    var canUndo: Bool {
+        !decisionHistory.isEmpty
     }
     
     // MARK: - Index Management
@@ -121,5 +182,30 @@ final class DecisionManager {
             return
         }
         decisions = decoded
+    }
+    
+    private func saveMetadata() {
+        if let encoded = try? JSONEncoder().encode(decisionMetadata) {
+            UserDefaults.standard.set(encoded, forKey: metadataStorageKey)
+        }
+    }
+    
+    private func loadMetadata() {
+        guard let data = UserDefaults.standard.data(forKey: metadataStorageKey),
+              let decoded = try? JSONDecoder().decode([String: PhotoDecisionMetadata].self, from: data)
+        else {
+            return
+        }
+        decisionMetadata = decoded
+    }
+    
+    /// 즐겨찾기 여부 확인
+    func isFavorite(for assetID: String) -> Bool {
+        decisionMetadata[assetID]?.isFavorite ?? false
+    }
+    
+    /// 이동된 앨범 ID 가져오기
+    func movedAlbumID(for assetID: String) -> String? {
+        decisionMetadata[assetID]?.movedToAlbumID
     }
 }

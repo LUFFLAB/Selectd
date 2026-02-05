@@ -22,6 +22,7 @@ final class HomeViewModel {
     private(set) var isLoading: Bool = false
     private(set) var albums: [PhotoAlbum] = []
     var selectedAlbum: PhotoAlbum = .allPhotos
+    var showMoveToAlbumSheet: Bool = false
     
     // MARK: - Computed Properties
     
@@ -46,6 +47,19 @@ final class HomeViewModel {
         let start = currentCardIndex
         let end = min(start + cardStackCount, photoItems.count)
         return Array(start ..< end)
+    }
+    
+    var canUndo: Bool {
+        decisionManager.canUndo && currentCardIndex > 0
+    }
+    
+    // 썸네일 4장 출력
+    var upcomingPhotos: [PhotoItem] {
+        guard hasPhotos else { return [] }
+        let start = currentCardIndex + 1
+        let end = min(start + 4, photoItems.count)
+        guard start < photoItems.count else { return [] }
+        return Array(photoItems[start ..< end])
     }
     
     // MARK: - Initialization
@@ -127,6 +141,78 @@ final class HomeViewModel {
     func offsetForCard(at index: Int) -> CGFloat {
         let position = index - currentCardIndex
         return CGFloat(position) * 10
+    }
+    
+    func undo() {
+        guard canUndo else { return }
+        
+        // DecisionManager에서 마지막 결정 취소
+        guard let undoInfo = decisionManager.undoLastDecision() else { return }
+        
+        // 실제 라이브러리 변경 되돌리기
+        Task {
+            // 해당 asset 찾기
+            guard let asset = photoService.fetchAsset(by: undoInfo.assetID) else { return }
+            
+            do {
+                // 즐겨찾기였다면 해제
+                if undoInfo.previousMetadata.isFavorite {
+                    try await photoService.unmarkAsFavorite(asset: asset)
+                }
+                
+                // 앨범 이동이었다면 해당 앨범에서 제거
+                if let albumID = undoInfo.previousMetadata.movedToAlbumID,
+                   let album = albums.first(where: { $0.id == albumID }) {
+                    try await photoService.removeAssetFromAlbum(asset: asset, album: album)
+                }
+            } catch {
+                print("Undo 실패: \(error)")
+            }
+        }
+        
+        // 이전 카드로 돌아가기
+        currentCardIndex -= 1
+        decisionManager.moveToPrevious()
+    }
+    
+    func handleFavorite() {
+        guard currentCardIndex < photoItems.count else { return }
+        
+        let photoItem = photoItems[currentCardIndex]
+        
+        // 실제 사진 라이브러리에 즐겨찾기 마킹
+        Task {
+            do {
+                try await photoService.markAsFavorite(asset: photoItem.asset)
+                decisionManager.recordDecision(for: photoItem.id, decision: .kept, isFavorite: true)
+                moveToNextCard()
+            } catch {
+                print("즐겨찾기 실패: \(error)")
+            }
+        }
+    }
+    
+    func handleMoveToAlbum(_ album: PhotoAlbum) {
+        guard currentCardIndex < photoItems.count else { return }
+        
+        let photoItem = photoItems[currentCardIndex]
+        
+        // 실제 사진 라이브러리에서 앨범에 추가
+        Task {
+            do {
+                try await photoService.addAssetToAlbum(asset: photoItem.asset, album: album)
+                decisionManager.recordDecision(
+                    for: photoItem.id,
+                    decision: .kept,
+                    movedToAlbumID: album.id
+                )
+                moveToNextCard()
+                showMoveToAlbumSheet = false
+            } catch {
+                print("앨범 이동 실패: \(error)")
+                showMoveToAlbumSheet = false
+            }
+        }
     }
     
     // MARK: - Private Methods

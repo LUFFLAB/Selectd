@@ -41,6 +41,8 @@ struct HomeView: View {
                         Text(viewModel.progressText)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .fixedSize()
                     }
                 }
             }
@@ -52,6 +54,14 @@ struct HomeView: View {
                     )
                     await viewModel?.loadAlbums()
                     await viewModel?.loadPhotos()
+                }
+            }
+            .sheet(isPresented: Binding(
+                get: { viewModel?.showMoveToAlbumSheet ?? false },
+                set: { if let viewModel = viewModel { viewModel.showMoveToAlbumSheet = $0 } }
+            )) {
+                if let viewModel = viewModel {
+                    MoveToAlbumSheet(viewModel: viewModel)
                 }
             }
         }
@@ -76,13 +86,24 @@ struct HomeView: View {
     
     @ViewBuilder
     private func cardStackContainer(viewModel: HomeViewModel) -> some View {
-        ZStack {
-            // 배경 색상
-            Color(.systemGroupedBackground)
-                .ignoresSafeArea()
+        VStack(spacing: 0) {
+            // 카드 스택 영역
+            ZStack {
+                Color(.systemGroupedBackground)
+                
+                cardStackView(viewModel: viewModel)
+            }
+            .frame(maxHeight: .infinity)
             
-            // 카드 스택 (인디케이터를 카드 내부로 이동)
-            cardStackView(viewModel: viewModel)
+            // 액션 바 (실행취소/즐겨찾기/폴더이동)
+            actionBar(viewModel: viewModel)
+                .frame(height: 60)
+                .background(Color(.systemBackground))
+            
+            // 썸네일 미리보기 영역 (하단)
+            upcomingPhotosPreview(viewModel: viewModel)
+                .frame(height: 100)
+                .background(Color(.systemBackground))
         }
     }
     
@@ -158,6 +179,92 @@ struct HomeView: View {
         }
     }
     
+    // MARK: - Action Bar
+    
+    @ViewBuilder
+    private func actionBar(viewModel: HomeViewModel) -> some View {
+        HStack(spacing: 0) {
+            // 실행 취소
+            Button {
+                currentSwipeOffset = 0
+                viewModel.undo()
+            } label: {
+                VStack(spacing: 4) {
+                    Image(systemName: "arrow.uturn.backward")
+                        .font(.title3)
+                    Text("실행 취소")
+                        .font(.caption2)
+                }
+                .foregroundStyle(viewModel.canUndo ? .blue : .secondary)
+                .frame(maxWidth: .infinity)
+            }
+            .disabled(!viewModel.canUndo)
+            
+            Divider()
+                .frame(height: 40)
+            
+            // 즐겨찾기
+            Button {
+                viewModel.handleFavorite()
+            } label: {
+                VStack(spacing: 4) {
+                    Image(systemName: "star.fill")
+                        .font(.title3)
+                    Text("즐겨찾기")
+                        .font(.caption2)
+                }
+                .foregroundStyle(.yellow)
+                .frame(maxWidth: .infinity)
+            }
+            
+            Divider()
+                .frame(height: 40)
+            
+            // 폴더 이동
+            Button {
+                viewModel.showMoveToAlbumSheet = true
+            } label: {
+                VStack(spacing: 4) {
+                    Image(systemName: "folder.fill")
+                        .font(.title3)
+                    Text("폴더 이동")
+                        .font(.caption2)
+                }
+                .foregroundStyle(.orange)
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 8)
+    }
+    
+    // MARK: - Upcoming Photos Preview
+    
+    @ViewBuilder
+    private func upcomingPhotosPreview(viewModel: HomeViewModel) -> some View {
+        let upcoming = viewModel.upcomingPhotos
+        
+        if upcoming.isEmpty {
+            VStack {
+                Text("다음 사진 없음")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            HStack(spacing: 0) {
+                Spacer()
+                HStack(spacing: 12) {
+                    ForEach(Array(upcoming.enumerated()), id: \.element.id) { index, photoItem in
+                        UpcomingPhotoThumbnail(photoItem: photoItem, position: index + 1)
+                    }
+                }
+                Spacer()
+            }
+            .padding(.vertical, 12)
+        }
+    }
+    
     // MARK: - Empty & Completion Views
     
     @ViewBuilder
@@ -194,6 +301,125 @@ struct HomeView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12))
             }
             .padding(.top, 20)
+        }
+    }
+}
+
+// MARK: - Move To Album Sheet
+
+private struct MoveToAlbumSheet: View {
+    let viewModel: HomeViewModel
+    @Environment(\.dismiss) private var dismiss
+    
+    // 사용자 생성 앨범만 필터링 (스마트 앨범 제외)
+    private var movableAlbums: [PhotoAlbum] {
+        viewModel.albums.filter { $0.canMovePhotosTo }
+    }
+    
+    var body: some View {
+        NavigationStack {
+            contentView
+                .navigationTitle("폴더로 이동")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("취소") {
+                            dismiss()
+                        }
+                    }
+                }
+        }
+        .presentationDetents([.medium, .large])
+    }
+    
+    @ViewBuilder
+    private var contentView: some View {
+        if movableAlbums.isEmpty {
+            ContentUnavailableView(
+                "사용 가능한 앨범 없음",
+                systemImage: "folder.badge.plus",
+                description: Text("사진 앱에서 새 앨범을 만들어주세요")
+            )
+        } else {
+            List {
+                ForEach(movableAlbums) { album in
+                    Button {
+                        viewModel.handleMoveToAlbum(album)
+                        dismiss()
+                    } label: {
+                        HStack {
+                            Image(systemName: "folder.fill")
+                                .foregroundStyle(.orange)
+                            
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(album.title)
+                                    .font(.body)
+                                    .foregroundStyle(.primary)
+                                
+                                Text("\(album.photoCount)장")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            
+                            Spacer()
+                            
+                            if album.id == viewModel.selectedAlbum.id {
+                                Image(systemName: "checkmark")
+                                    .foregroundStyle(.blue)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Upcoming Photo Thumbnail View
+
+private struct UpcomingPhotoThumbnail: View {
+    @Environment(PhotoLibraryService.self) private var photoService
+    
+    let photoItem: PhotoItem
+    let position: Int
+    
+    @State private var thumbnailImage: UIImage?
+    
+    var body: some View {
+        VStack(spacing: 2) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(Color(.systemGray5))
+                    .frame(width: 70, height: 70)
+                
+                if let image = thumbnailImage {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 70, height: 70)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                } else {
+                    ProgressView()
+                }
+            }
+            .overlay(
+                RoundedRectangle(cornerRadius: 6)
+                    .strokeBorder(Color(.separator), lineWidth: 0.5)
+            )
+            
+            Text("+\(position)")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+        .task {
+            await loadThumbnail()
+        }
+    }
+    
+    private func loadThumbnail() async {
+        let targetSize = CGSize(width: 240, height: 240)
+        photoService.loadFullSizeImage(for: photoItem.asset, targetSize: targetSize) { image in
+            self.thumbnailImage = image
         }
     }
 }

@@ -8,18 +8,32 @@
 import Photos
 import Foundation
 
+/// 앨범 타입
+enum PhotoAlbumType {
+    case allPhotos      // 모든 사진
+    case smartAlbum     // 시스템 스마트 앨범 (수동 편집 불가)
+    case userAlbum      // 사용자 생성 앨범 (수동 편집 가능)
+}
+
 /// 사진 앨범 정보
 struct PhotoAlbum: Identifiable, Equatable {
     let id: String
     let title: String
     let assetCollection: PHAssetCollection?
     let photoCount: Int
+    let type: PhotoAlbumType
     
-    init(id: String, title: String, assetCollection: PHAssetCollection? = nil, photoCount: Int = 0) {
+    init(id: String, title: String, assetCollection: PHAssetCollection? = nil, photoCount: Int = 0, type: PhotoAlbumType = .userAlbum) {
         self.id = id
         self.title = title
         self.assetCollection = assetCollection
         self.photoCount = photoCount
+        self.type = type
+    }
+    
+    /// 폴더 이동이 가능한 앨범인지 확인
+    var canMovePhotosTo: Bool {
+        type == .userAlbum
     }
     
     static func == (lhs: PhotoAlbum, rhs: PhotoAlbum) -> Bool {
@@ -31,6 +45,7 @@ struct PhotoAlbum: Identifiable, Equatable {
         id: "all_photos",
         title: "모든 사진",
         assetCollection: nil,
-        photoCount: 0
+        photoCount: 0,
+        type: .allPhotos
     )
 }

@@ -24,10 +24,11 @@ final class PhotoLibraryService {
             id: "all_photos",
             title: "모든 사진",
             assetCollection: nil,
-            photoCount: allPhotosCount
+            photoCount: allPhotosCount,
+            type: .allPhotos
         ))
         
-        // 스마트 앨범
+        // 스마트 앨범 (시스템 관리, 수동 편집 불가)
         let smartAlbums = PHAssetCollection.fetchAssetCollections(
             with: .smartAlbum,
             subtype: .any,
@@ -41,12 +42,13 @@ final class PhotoLibraryService {
                     id: collection.localIdentifier,
                     title: collection.localizedTitle ?? "앨범",
                     assetCollection: collection,
-                    photoCount: count
+                    photoCount: count,
+                    type: .smartAlbum
                 ))
             }
         }
         
-        // 사용자 설정 앨범
+        // 사용자 생성 앨범 (수동 편집 가능)
         let userAlbums = PHAssetCollection.fetchAssetCollections(
             with: .album,
             subtype: .any,
@@ -60,7 +62,8 @@ final class PhotoLibraryService {
                     id: collection.localIdentifier,
                     title: collection.localizedTitle ?? "앨범",
                     assetCollection: collection,
-                    photoCount: count
+                    photoCount: count,
+                    type: .userAlbum
                 ))
             }
         }
@@ -151,4 +154,53 @@ final class PhotoLibraryService {
         }
         return assets
     }
+    
+    // 사진을 특정 앨범으로 이동 (실제로는 앨범에 추가)
+    func addAssetToAlbum(asset: PHAsset, album: PhotoAlbum) async throws {
+        guard let collection = album.assetCollection else {
+            throw PhotoLibraryError.invalidAlbum
+        }
+        
+        try await PHPhotoLibrary.shared().performChanges {
+            guard let albumChangeRequest = PHAssetCollectionChangeRequest(for: collection) else {
+                return
+            }
+            albumChangeRequest.addAssets([asset] as NSArray)
+        }
+    }
+    
+    // 사진에 즐겨찾기 마킹
+    func markAsFavorite(asset: PHAsset) async throws {
+        try await PHPhotoLibrary.shared().performChanges {
+            let request = PHAssetChangeRequest(for: asset)
+            request.isFavorite = true
+        }
+    }
+    
+    // 즐겨찾기 해제
+    func unmarkAsFavorite(asset: PHAsset) async throws {
+        try await PHPhotoLibrary.shared().performChanges {
+            let request = PHAssetChangeRequest(for: asset)
+            request.isFavorite = false
+        }
+    }
+    
+    // 앨범에서 사진 제거
+    func removeAssetFromAlbum(asset: PHAsset, album: PhotoAlbum) async throws {
+        guard let collection = album.assetCollection else {
+            throw PhotoLibraryError.invalidAlbum
+        }
+        
+        try await PHPhotoLibrary.shared().performChanges {
+            guard let albumChangeRequest = PHAssetCollectionChangeRequest(for: collection) else {
+                return
+            }
+            albumChangeRequest.removeAssets([asset] as NSArray)
+        }
+    }
+}
+
+enum PhotoLibraryError: Error {
+    case invalidAlbum
+    case permissionDenied
 }

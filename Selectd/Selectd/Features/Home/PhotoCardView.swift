@@ -29,6 +29,12 @@ struct PhotoCardView: View {
     var body: some View {
         GeometryReader { geometry in
             VStack(spacing: 0) {
+                // 메타데이터 영역 (상단으로 이동)
+                photoMetadataView
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .background(Color(.systemBackground).opacity(0.95))
+                
                 ZStack {
                     // 카드 배경
                     Color(.systemBackground)
@@ -53,12 +59,6 @@ struct PhotoCardView: View {
                     swipeIndicator
                 }
                 .frame(maxHeight: .infinity)
-                
-                // 메타데이터 영역
-                photoMetadataView
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                    .background(Color(.systemBackground))
             }
             .clipShape(RoundedRectangle(cornerRadius: 20))
             .overlay(
