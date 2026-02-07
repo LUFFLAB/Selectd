@@ -325,7 +325,7 @@ struct HomeView: View {
 
 // MARK: - Move To Album Sheet
 
-private struct MoveToAlbumSheet: View {
+struct MoveToAlbumSheet: View {
     let viewModel: HomeViewModel
     @Environment(\.dismiss) private var dismiss
     

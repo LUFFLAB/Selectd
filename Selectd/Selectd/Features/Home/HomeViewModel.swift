@@ -88,6 +88,11 @@ final class HomeViewModel {
         await loadPhotos()
     }
     
+    func setFilteredPhotos(_ photos: [PhotoItem]) {
+        photoItems = photos.filter { $0.decision == .undecided }
+        currentCardIndex = 0
+    }
+    
     func loadPhotos() async {
         isLoading = true
         defer { isLoading = false }
