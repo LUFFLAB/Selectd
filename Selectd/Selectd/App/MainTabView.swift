@@ -21,14 +21,6 @@ struct MainTabView: View {
             }
 
             Tab(
-                "라이브러리",
-                systemImage: "photo.on.rectangle",
-                value: .library
-            ) {
-                LibraryView()
-            }
-
-            Tab(
                 "휴지통",
                 systemImage: "trash",
                 value: .trash
@@ -52,5 +44,5 @@ struct MainTabView: View {
 }
 
 enum AppTab: Int {
-    case home, library, trash, settings
+    case home, trash, settings
 }
