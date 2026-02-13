@@ -299,27 +299,35 @@ struct HomeView: View {
     
     @ViewBuilder
     private func completionView(viewModel: HomeViewModel) -> some View {
-        VStack(spacing: 20) {
-            Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 80))
-                .foregroundStyle(.green)
-            Text("모든 사진을 확인했습니다!")
-                .font(.title2)
-                .fontWeight(.semibold)
+        VStack(spacing: 24) {
+            Spacer()
             
-            Button {
-                viewModel.resetAndReload()
-            } label: {
-                Text("처음부터 다시")
-                    .font(.headline)
-                    .padding()
-                    .frame(maxWidth: 200)
-                    .background(Color.accentColor)
-                    .foregroundStyle(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+            // 완료 아이콘
+            ZStack {
+                Circle()
+                    .fill(.green.opacity(0.15))
+                    .frame(width: 120, height: 120)
+                
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 80))
+                    .foregroundStyle(.green)
             }
-            .padding(.top, 20)
+            
+            VStack(spacing: 8) {
+                Text("모든 사진을 확인했습니다!")
+                    .font(.title2)
+                    .fontWeight(.bold)
+                
+                Text("다른 앨범을 선택하거나\n휴지통에서 삭제할 사진을 확인해보세요")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(4)
+            }
+            
+            Spacer()
         }
+        .padding()
     }
 }
 
