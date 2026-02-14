@@ -21,15 +21,21 @@ final class HomeViewModel {
     private(set) var currentCardIndex: Int = 0
     private(set) var isLoading: Bool = false
     private(set) var albums: [PhotoAlbum] = []
+    private(set) var totalPhotosInAlbum: Int = 0
     var selectedAlbum: PhotoAlbum = .allPhotos
     var showMoveToAlbumSheet: Bool = false
-    
+
     // MARK: - Computed Properties
-    
+
     var hasPhotos: Bool {
         !photoItems.isEmpty
     }
-    
+
+    /// 앨범에 사진은 있지만 모두 이미 결정된 상태
+    var isAllReviewed: Bool {
+        photoItems.isEmpty && totalPhotosInAlbum > 0
+    }
+
     var isCompleted: Bool {
         currentCardIndex >= photoItems.count && hasPhotos
     }
@@ -99,7 +105,9 @@ final class HomeViewModel {
         defer { isLoading = false }
         
         await photoService.fetchPhotos(from: selectedAlbum)
-        
+
+        totalPhotosInAlbum = photoService.assets.count
+
         // PHAsset을 PhotoItem으로 변환, undecided인 것만 필터링
         photoItems = photoService.assets.compactMap { asset in
             let decision = decisionManager.getDecision(for: asset.localIdentifier)

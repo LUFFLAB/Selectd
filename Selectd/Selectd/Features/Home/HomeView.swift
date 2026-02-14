@@ -79,7 +79,9 @@ struct HomeView: View {
     @ViewBuilder
     private func contentView(viewModel: HomeViewModel) -> some View {
         ZStack {
-            if !viewModel.hasPhotos {
+            if viewModel.isAllReviewed {
+                allReviewedView(viewModel: viewModel)
+            } else if !viewModel.hasPhotos {
                 emptyStateView
             } else if viewModel.isCompleted {
                 completionView(viewModel: viewModel)
@@ -284,17 +286,49 @@ struct HomeView: View {
     }
     
     // MARK: - Empty & Completion Views
-    
+
     @ViewBuilder
     private var emptyStateView: some View {
         VStack(spacing: 20) {
             Image(systemName: "photo.on.rectangle.angled")
-                .font(.system(size: 80))
+                .font(.system(size: 65))
                 .foregroundStyle(.secondary)
             Text("사진이 없습니다")
                 .font(.title2)
                 .foregroundStyle(.secondary)
         }
+    }
+
+    @ViewBuilder
+    private func allReviewedView(viewModel: HomeViewModel) -> some View {
+        VStack(spacing: 24) {
+            Spacer()
+
+            ZStack {
+                Circle()
+                    .fill(.blue.opacity(0.15))
+                    .frame(width: 100, height: 100)
+
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 80))
+                    .foregroundStyle(.blue)
+            }
+
+            VStack(spacing: 8) {
+                Text("이미 정리를 완료한 앨범입니다")
+                    .font(.title2)
+                    .fontWeight(.bold)
+
+                Text("\(viewModel.totalPhotosInAlbum)장의 사진을 모두 확인했어요\n다른 앨범을 선택해보세요")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(4)
+            }
+
+            Spacer()
+        }
+        .padding()
     }
     
     @ViewBuilder
@@ -306,10 +340,10 @@ struct HomeView: View {
             ZStack {
                 Circle()
                     .fill(.green.opacity(0.15))
-                    .frame(width: 120, height: 120)
+                    .frame(width: 100, height: 100)
                 
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 80))
+                    .font(.system(size: 65))
                     .foregroundStyle(.green)
             }
             
@@ -318,7 +352,7 @@ struct HomeView: View {
                     .font(.title2)
                     .fontWeight(.bold)
                 
-                Text("다른 앨범을 선택하거나\n휴지통에서 삭제할 사진을 확인해보세요")
+                Text("다른 앨범을 선택하거나\n휴지통을 확인해보세요")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
