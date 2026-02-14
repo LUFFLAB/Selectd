@@ -37,7 +37,7 @@ struct HomeView: View {
                 
                 // 진행 상황
                 ToolbarItem(placement: .topBarTrailing) {
-                    if let viewModel = viewModel, viewModel.hasPhotos {
+                    if let viewModel = viewModel, viewModel.hasPhotos, !viewModel.isCompleted {
                         Text(viewModel.progressText)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)

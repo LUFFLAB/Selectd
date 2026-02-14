@@ -36,7 +36,8 @@ final class HomeViewModel {
     
     var progressText: String {
         guard hasPhotos else { return "" }
-        return "\(currentCardIndex + 1) / \(photoItems.count)"
+        let current = min(currentCardIndex + 1, photoItems.count)
+        return "\(current) / \(photoItems.count)"
     }
     
     var visibleCardIndices: [Int] {
