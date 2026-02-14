@@ -25,13 +25,27 @@ struct DecisionHistoryItem {
 @Observable
 @MainActor
 final class DecisionManager {
+    static let defaultMaxUndoCount = 10
+    static let premiumMaxUndoCount = 50
+    private static let maxUndoCountKey = "max_undo_count"
+
     private(set) var decisions: [String: PhotoDecision] = [:]
     private(set) var decisionMetadata: [String: PhotoDecisionMetadata] = [:]
     private(set) var currentIndex: Int = 0
-    
+
     // Undo를 위한 히스토리 스택
     private(set) var decisionHistory: [DecisionHistoryItem] = []
-    
+
+    var maxUndoCount: Int {
+        get {
+            let stored = UserDefaults.standard.integer(forKey: Self.maxUndoCountKey)
+            return stored > 0 ? stored : Self.defaultMaxUndoCount
+        }
+        set {
+            UserDefaults.standard.set(newValue, forKey: Self.maxUndoCountKey)
+        }
+    }
+
     private let storageKey = "photo_decisions"
     private let metadataStorageKey = "photo_decision_metadata"
     
@@ -47,10 +61,10 @@ final class DecisionManager {
         // 이전 메타데이터 저장 (Undo용)
         let previousMetadata = decisionMetadata[assetID] ?? PhotoDecisionMetadata(decision: .undecided)
         
-        // 히스토리에 추가 (최대 50개까지만 저장)
+        // 히스토리에 추가 (maxUndoCount까지만 저장)
         let historyItem = DecisionHistoryItem(assetID: assetID, previousMetadata: previousMetadata)
         decisionHistory.append(historyItem)
-        if decisionHistory.count > 50 {
+        if decisionHistory.count > maxUndoCount {
             decisionHistory.removeFirst()
         }
         

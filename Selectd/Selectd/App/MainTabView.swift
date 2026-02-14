@@ -32,9 +32,9 @@ struct MainTabView: View {
                 "설정",
                 systemImage: "gearshape",
                 value: .settings,
-                role:.search,
+                role: .search
             ) {
-                Text("설정")
+                SettingsView()
             }
         }
     }
