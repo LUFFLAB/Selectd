@@ -44,40 +44,42 @@ struct SettingsView: View {
     @ViewBuilder
     private func settingsList(viewModel: SettingsViewModel) -> some View {
         List {
-            generalSection(viewModel: viewModel)
+//            generalSection(viewModel: viewModel)
             appInfoSection(viewModel: viewModel)
             feedbackSection(viewModel: viewModel)
+            tutorialSection()
         }
     }
 
-    // MARK: - Section 1: General
+    // 프리미엄 관련
 
-    @ViewBuilder
-    private func generalSection(viewModel: SettingsViewModel) -> some View {
-        Section {
-            HStack {
-                Label("되돌리기 최대 횟수", systemImage: "arrow.uturn.backward")
-                Spacer()
-                Text("\(viewModel.maxUndoCount)회")
-                    .foregroundStyle(.secondary)
-            }
+//
+//    @ViewBuilder
+//    private func generalSection(viewModel: SettingsViewModel) -> some View {
+//        Section {
+//            HStack {
+//                Label("되돌리기 최대 횟수", systemImage: "arrow.uturn.backward")
+//                Spacer()
+//                Text("\(viewModel.maxUndoCount)회")
+//                    .foregroundStyle(.secondary)
+//            }
+//
+//            // Premium hint
+//            HStack {
+//                Image(systemName: "crown.fill")
+//                    .foregroundStyle(.yellow)
+//                    .font(.caption)
+//                Text("프리미엄으로 업그레이드하면 최대 50회까지 되돌리기가 가능합니다")
+//                    .font(.caption)
+//                    .foregroundStyle(.secondary)
+//            }
+//            .listRowSeparator(.hidden, edges: .bottom)
+//        } header: {
+//            Text("일반")
+//        }
+//    }
 
-            // Premium hint
-            HStack {
-                Image(systemName: "crown.fill")
-                    .foregroundStyle(.yellow)
-                    .font(.caption)
-                Text("프리미엄으로 업그레이드하면 최대 50회까지 되돌리기가 가능합니다")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .listRowSeparator(.hidden, edges: .bottom)
-        } header: {
-            Text("일반")
-        }
-    }
-
-    // MARK: - Section 3: App Info
+    // 앱 정보
 
     @ViewBuilder
     private func appInfoSection(viewModel: SettingsViewModel) -> some View {
@@ -96,19 +98,12 @@ struct SettingsView: View {
             Link(destination: URL(string: "https://example.com/terms")!) {
                 Label("이용약관", systemImage: "doc.text")
             }
-
-            Button {
-                showOnboardingResetAlert = true
-            } label: {
-                Label("온보딩 다시 보기", systemImage: "arrow.counterclockwise")
-            }
         } header: {
             Text("앱 정보")
         }
     }
 
-    // MARK: - Section 4: Feedback
-
+    // 피드백 섹션
     @ViewBuilder
     private func feedbackSection(viewModel: SettingsViewModel) -> some View {
         Section {
@@ -118,11 +113,25 @@ struct SettingsView: View {
                 Label("앱 평가하기", systemImage: "star.fill")
             }
 
-            Link(destination: URL(string: "mailto:support@selectd.app")!) {
+            Link(destination: URL(string: "mailto:a6gongi@naver.com")!) {
                 Label("문의하기", systemImage: "envelope")
             }
         } header: {
             Text("피드백")
+        }
+    }
+
+    // 피드백 섹션
+    @ViewBuilder
+    private func tutorialSection() -> some View {
+        Section {
+            Button {
+                showOnboardingResetAlert = true
+            } label: {
+                Label("온보딩 다시 보기", systemImage: "arrow.counterclockwise")
+            }
+        } header: {
+            Text("사용법")
         }
     }
 }
