@@ -151,6 +151,7 @@ struct HomeView: View {
                     .zIndex(Double(viewModel.photoItems.count - index))
                     .scaleEffect(viewModel.scaleForCard(at: index))
                     .offset(y: viewModel.offsetForCard(at: index))
+                    .animation(.spring(response: 0.2, dampingFraction: 0.8), value: viewModel.currentCardIndex)
                 }
             }
         }
