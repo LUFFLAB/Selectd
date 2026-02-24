@@ -91,11 +91,11 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
-            Link(destination: URL(string: "https://example.com/privacy")!) {
+            Link(destination: URL(string: "https://festive-manatee-1eb.notion.site/PhotoCleaner-31175887d6fa801bb2c9c61892c6d886?pvs=73")!) {
                 Label("개인정보 처리방침", systemImage: "hand.raised")
             }
 
-            Link(destination: URL(string: "https://example.com/terms")!) {
+            Link(destination: URL(string: "https://festive-manatee-1eb.notion.site/PhotoCleaner-31175887d6fa8087b17fefd3035461d6")!) {
                 Label("이용약관", systemImage: "doc.text")
             }
         } header: {
