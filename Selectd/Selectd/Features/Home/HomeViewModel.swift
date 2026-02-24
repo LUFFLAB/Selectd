@@ -121,6 +121,7 @@ final class HomeViewModel {
         
         // 항상 첫 번째 카드부터 시작
         currentCardIndex = 0
+        prefetchUpcomingImages()
     }
     
     func handleSwipeLeft(at index: Int) {
@@ -176,7 +177,8 @@ final class HomeViewModel {
                 
                 // 앨범 이동이었다면 해당 앨범에서 제거
                 if let albumID = undoInfo.previousMetadata.movedToAlbumID,
-                   let album = albums.first(where: { $0.id == albumID }) {
+                   let album = albums.first(where: { $0.id == albumID })
+                {
                     try await photoService.removeAssetFromAlbum(asset: asset, album: album)
                 }
             } catch {
@@ -285,9 +287,29 @@ final class HomeViewModel {
     }
     
     // MARK: - Private Methods
-    
+
     private func moveToNextCard() {
+        let oldIndex = currentCardIndex
         currentCardIndex += 1
         decisionManager.moveToNext()
+        prefetchUpcomingImages()
+        stopCachingPassedImage(at: oldIndex - 2)
     }
+
+    private func prefetchUpcomingImages() {
+        let prefetchStart = currentCardIndex + 3
+        let prefetchEnd = min(prefetchStart + 5, photoItems.count)
+        guard prefetchStart < photoItems.count else { return }
+
+        let assets = Array(photoItems[prefetchStart ..< prefetchEnd]).map { $0.asset }
+        photoService.prefetchImages(for: assets, targetSize: Self.prefetchTargetSize)
+    }
+
+    private func stopCachingPassedImage(at index: Int) {
+        guard index >= 0, index < photoItems.count else { return }
+        photoService.stopPrefetchingImages(for: [photoItems[index].asset],
+                                           targetSize: Self.prefetchTargetSize)
+    }
+
+    private static let prefetchTargetSize = CGSize(width: 1170, height: 1800)
 }

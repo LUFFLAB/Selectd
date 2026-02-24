@@ -9,10 +9,10 @@ import MapKit
 import Photos
 import SwiftUI
 
-/// Tinder 스타일의 사진 카드 (Apple Mail 스타일 인디케이터)
 struct PhotoCardView: View {
     @Environment(PhotoLibraryService.self) private var photoService
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.displayScale) private var displayScale
     
     let photoItem: PhotoItem
     let onSwipeLeft: () -> Void
@@ -24,6 +24,7 @@ struct PhotoCardView: View {
     @State private var image: UIImage?
     @State private var isImageLoaded: Bool = false
     @State private var locationName: String = "위치 없음"
+    @State private var imageRequestID: PHImageRequestID?
     
     private let swipeThreshold: CGFloat = 100
     
@@ -86,8 +87,14 @@ struct PhotoCardView: View {
                     }
             )
             .task {
-                await loadImage(size: geometry.size)
-                await loadLocationName()
+                async let imgLoad: () = loadImage(size: geometry.size)
+                async let locLoad: () = loadLocationName()
+                _ = await (imgLoad, locLoad)
+            }
+            .onDisappear {
+                if let id = imageRequestID, !isImageLoaded {
+                    photoService.cancelImageRequest(id)
+                }
             }
         }
     }
@@ -259,15 +266,13 @@ struct PhotoCardView: View {
     }
     
     private func loadImage(size: CGSize) async {
-        let scale: CGFloat = 3.0
-        let targetSize = CGSize(
-            width: size.width * scale,
-            height: size.height * scale
-        )
-        
-        photoService.loadFullSizeImage(for: photoItem.asset, targetSize: targetSize) { loadedImage in
-            self.image = loadedImage
-            self.isImageLoaded = true
+        let targetSize = CGSize(width: size.width * displayScale, height: size.height * displayScale)
+
+        imageRequestID = photoService.loadCardImage(for: photoItem.asset, targetSize: targetSize) { loadedImage, _ in
+            if let loadedImage {
+                self.image = loadedImage
+                self.isImageLoaded = true
+            }
         }
     }
 }
@@ -314,7 +319,7 @@ private struct PhotoMetadataView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-         }
+        }
     }
 }
 

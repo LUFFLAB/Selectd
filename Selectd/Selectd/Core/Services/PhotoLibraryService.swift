@@ -129,7 +129,7 @@ final class PhotoLibraryService {
         options.deliveryMode = .highQualityFormat
         options.isNetworkAccessAllowed = true
         options.isSynchronous = false
-        
+
         imageManager.requestImage(
             for: asset,
             targetSize: targetSize,
@@ -140,6 +140,45 @@ final class PhotoLibraryService {
                 completion(image)
             }
         }
+    }
+
+    func loadCardImage(
+        for asset: PHAsset,
+        targetSize: CGSize,
+        completion: @escaping (UIImage?, Bool) -> Void
+    ) -> PHImageRequestID {
+        let options = PHImageRequestOptions()
+        options.deliveryMode = .opportunistic
+        options.isNetworkAccessAllowed = true
+        options.isSynchronous = false
+
+        return imageManager.requestImage(
+            for: asset,
+            targetSize: targetSize,
+            contentMode: .aspectFill,
+            options: options
+        ) { image, info in
+            let isDegraded = (info?[PHImageResultIsDegradedKey] as? Bool) ?? false
+            Task { @MainActor in completion(image, isDegraded) }
+        }
+    }
+
+    func cancelImageRequest(_ requestID: PHImageRequestID) {
+        imageManager.cancelImageRequest(requestID)
+    }
+
+    // 다음 카드이미지 프리페치
+    func prefetchImages(for assets: [PHAsset], targetSize: CGSize) {
+        let options = PHImageRequestOptions()
+        options.deliveryMode = .opportunistic
+        options.isNetworkAccessAllowed = false
+        imageManager.startCachingImages(for: assets, targetSize: targetSize,
+                                        contentMode: .aspectFill, options: options)
+    }
+
+    func stopPrefetchingImages(for assets: [PHAsset], targetSize: CGSize) {
+        imageManager.stopCachingImages(for: assets, targetSize: targetSize,
+                                       contentMode: .aspectFill, options: nil)
     }
     
     // 특정 ID로 PHAsset 찾기

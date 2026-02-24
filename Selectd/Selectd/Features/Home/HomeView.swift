@@ -558,8 +558,8 @@ private struct UpcomingPhotoThumbnail: View {
     }
     
     private func loadThumbnail() async {
-        let targetSize = CGSize(width: 240, height: 240)
-        photoService.loadFullSizeImage(for: photoItem.asset, targetSize: targetSize) { image in
+        let targetSize = CGSize(width: 210, height: 210)
+        photoService.loadThumbnail(for: photoItem.asset, targetSize: targetSize) { image in
             self.thumbnailImage = image
         }
     }
