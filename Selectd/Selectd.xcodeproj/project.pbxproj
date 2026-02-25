@@ -98,7 +98,7 @@
 					};
 				};
 			};
-			buildConfigurationList = 7D40D3892F30A1BA00931099 /* Build configuration list for PBXProject "PhotoCleaner" */;
+			buildConfigurationList = 7D40D3892F30A1BA00931099 /* Build configuration list for PBXProject "Selectd" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -344,7 +344,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		7D40D3892F30A1BA00931099 /* Build configuration list for PBXProject "PhotoCleaner" */ = {
+		7D40D3892F30A1BA00931099 /* Build configuration list for PBXProject "Selectd" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				7D40D3972F30A1BB00931099 /* Debug */,
