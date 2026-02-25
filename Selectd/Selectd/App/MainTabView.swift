@@ -13,7 +13,7 @@ struct MainTabView: View {
     var body: some View {
         TabView(selection: $selectedTab) {
             Tab(
-                "정리하기",
+                "tab.organize",
                 systemImage: "square.stack.3d.up",
                 value: .home
             ) {
@@ -21,7 +21,7 @@ struct MainTabView: View {
             }
 
             Tab(
-                "휴지통",
+                "tab.trash",
                 systemImage: "trash",
                 value: .trash
             ) {
@@ -29,7 +29,7 @@ struct MainTabView: View {
             }
 
             Tab(
-                "설정",
+                "tab.settings",
                 systemImage: "gearshape",
                 value: .settings,
                 role: .search

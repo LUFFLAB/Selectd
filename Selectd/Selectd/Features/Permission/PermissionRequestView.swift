@@ -20,11 +20,11 @@ struct PermissionRequestView: View {
                 .foregroundStyle(.accent)
 
             VStack(spacing: 12) {
-                Text("사진 접근 권한이 필요합니다")
+                Text("permission.title")
                     .font(.title2)
                     .fontWeight(.bold)
 
-                Text("Selectd는 사진을 정리하고 관리하기 위해\n사진 라이브러리에 접근해야 합니다.")
+                Text("permission.description")
                     .font(.body)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -39,7 +39,7 @@ struct PermissionRequestView: View {
                             await permissionManager.requestPhotoAccess()
                         }
                     } label: {
-                        Text("사진 접근 허용")
+                        Text("permission.allow")
                             .font(.headline)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 16)
@@ -47,14 +47,14 @@ struct PermissionRequestView: View {
                     .buttonStyle(.borderedProminent)
                 } else {
                     VStack(spacing: 12) {
-                        Text("설정에서 사진 접근을 허용해주세요")
+                        Text("permission.allowInSettings")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
 
                         Button {
                             openSettings()
                         } label: {
-                            Text("설정으로 이동")
+                            Text("permission.goToSettings")
                                 .font(.headline)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 8)

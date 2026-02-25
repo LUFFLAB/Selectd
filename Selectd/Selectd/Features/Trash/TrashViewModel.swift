@@ -43,7 +43,7 @@ final class TrashViewModel {
     }
     
     var selectionText: String {
-        "\(selectedCount)장 선택됨"
+        String(format: String(localized: "trash.selectedCount"), selectedCount)
     }
     
     // MARK: - Initialization

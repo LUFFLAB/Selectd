@@ -31,7 +31,7 @@ struct TrashView: View {
                     ProgressView()
                 }
             }
-            .navigationTitle("휴지통")
+            .navigationTitle("tab.trash")
             .toolbar {
                 if let viewModel = viewModel, viewModel.hasPhotos {
                     ToolbarItem(placement: .topBarLeading) {
@@ -102,7 +102,7 @@ struct TrashView: View {
             Image(systemName: "trash")
                 .font(.system(size: 80))
                 .foregroundStyle(.secondary)
-            Text("임시 삭제된 사진이 없습니다")
+            Text("trash.empty")
                 .font(.title3)
                 .foregroundStyle(.secondary)
         }
@@ -118,7 +118,7 @@ struct TrashView: View {
                     viewModel.toggleSelectAll()
                 }
             } label: {
-                Text(viewModel.isAllSelected ? "전체 해제" : "전체 선택")
+                Text(viewModel.isAllSelected ? String(localized: "trash.deselectAll") : String(localized: "trash.selectAll"))
             }
         }
     }
@@ -130,7 +130,7 @@ struct TrashView: View {
                 viewModel.toggleEditMode()
             }
         } label: {
-            Text(viewModel.isEditMode ? "완료" : "선택")
+            Text(viewModel.isEditMode ? String(localized: "common.done") : String(localized: "common.select"))
         }
     }
     
@@ -148,7 +148,7 @@ struct TrashView: View {
                 VStack(spacing: 4) {
                     Image(systemName: "arrow.uturn.backward")
                         .font(.title3)
-                    Text("복구")
+                    Text("trash.restore")
                         .font(.caption)
                 }
                 .frame(maxWidth: .infinity)
@@ -170,7 +170,7 @@ struct TrashView: View {
                 VStack(spacing: 4) {
                     Image(systemName: "trash")
                         .font(.title3)
-                    Text("삭제")
+                    Text("common.delete")
                         .font(.caption)
                 }
                 .frame(maxWidth: .infinity)

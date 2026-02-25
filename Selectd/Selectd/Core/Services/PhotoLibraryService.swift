@@ -22,7 +22,7 @@ final class PhotoLibraryService {
         let allPhotosCount = PHAsset.fetchAssets(with: .image, options: nil).count
         fetchedAlbums.append(PhotoAlbum(
             id: "all_photos",
-            title: "모든 사진",
+            title: String(localized: "album.allPhotos"),
             assetCollection: nil,
             photoCount: allPhotosCount,
             type: .allPhotos
@@ -40,7 +40,7 @@ final class PhotoLibraryService {
             if count > 0 {
                 fetchedAlbums.append(PhotoAlbum(
                     id: collection.localIdentifier,
-                    title: collection.localizedTitle ?? "앨범",
+                    title: collection.localizedTitle ?? String(localized: "album.defaultName"),
                     assetCollection: collection,
                     photoCount: count,
                     type: .smartAlbum
@@ -63,7 +63,7 @@ final class PhotoLibraryService {
                 
                 fetchedAlbums.append(PhotoAlbum(
                     id: collection.localIdentifier,
-                    title: collection.localizedTitle ?? "앨범",
+                    title: collection.localizedTitle ?? String(localized: "album.defaultName"),
                     assetCollection: collection,
                     photoCount: count,
                     type: isShared ? .sharedAlbum : .userAlbum

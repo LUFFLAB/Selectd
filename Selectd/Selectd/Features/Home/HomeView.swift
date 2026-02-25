@@ -25,7 +25,7 @@ struct HomeView: View {
                     ProgressView()
                 }
             }
-            .navigationTitle("사진 정리")
+            .navigationTitle("home.title")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // 앨범 선택 드롭다운
@@ -208,7 +208,7 @@ struct HomeView: View {
                 VStack(spacing: 4) {
                     Image(systemName: "arrow.uturn.backward")
                         .font(.title3)
-                    Text("실행 취소")
+                    Text("home.action.undo")
                         .font(.caption2)
                 }
                 .foregroundStyle(viewModel.canUndo ? .blue : .secondary)
@@ -226,7 +226,7 @@ struct HomeView: View {
                 VStack(spacing: 4) {
                     Image(systemName: "star.fill")
                         .font(.title3)
-                    Text("즐겨찾기")
+                    Text("home.action.favorite")
                         .font(.caption2)
                 }
                 .foregroundStyle(.yellow)
@@ -243,7 +243,7 @@ struct HomeView: View {
                 VStack(spacing: 4) {
                     Image(systemName: "folder.fill")
                         .font(.title3)
-                    Text("폴더 이동")
+                    Text("home.action.move")
                         .font(.caption2)
                 }
                 .foregroundStyle(.orange)
@@ -262,7 +262,7 @@ struct HomeView: View {
         
         if upcoming.isEmpty {
             VStack {
-                Text("다음 사진 없음")
+                Text("home.upcoming.none")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -294,7 +294,7 @@ struct HomeView: View {
             Image(systemName: "photo.on.rectangle.angled")
                 .font(.system(size: 65))
                 .foregroundStyle(.secondary)
-            Text("사진이 없습니다")
+            Text("home.empty.noPhotos")
                 .font(.title2)
                 .foregroundStyle(.secondary)
         }
@@ -316,11 +316,11 @@ struct HomeView: View {
             }
 
             VStack(spacing: 8) {
-                Text("이미 정리를 완료한 앨범입니다")
+                Text("home.completion.albumDone")
                     .font(.title2)
                     .fontWeight(.bold)
 
-                Text("\(viewModel.totalPhotosInAlbum)장의 사진을 모두 확인했어요\n다른 앨범을 선택해보세요")
+                Text(String(format: String(localized: "home.completion.albumDoneDetail"), viewModel.totalPhotosInAlbum))
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -349,11 +349,11 @@ struct HomeView: View {
             }
             
             VStack(spacing: 8) {
-                Text("모든 사진을 확인했습니다!")
+                Text("home.completion.allDone")
                     .font(.title2)
                     .fontWeight(.bold)
                 
-                Text("다른 앨범을 선택하거나\n휴지통을 확인해보세요")
+                Text("home.completion.allDoneDetail")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -384,39 +384,39 @@ struct MoveToAlbumSheet: View {
     var body: some View {
         NavigationStack {
             contentView
-                .navigationTitle("폴더로 이동")
+                .navigationTitle("home.moveSheet.title")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("취소") {
+                        Button("common.cancel") {
                             dismiss()
                         }
                     }
                 }
         }
         .presentationDetents([.medium, .large])
-        .alert("새 앨범 만들기", isPresented: $showingNewAlbumAlert) {
-            TextField("앨범 이름", text: $newAlbumName)
-            Button("취소", role: .cancel) {
+        .alert("home.moveSheet.newAlbum", isPresented: $showingNewAlbumAlert) {
+            TextField(String(localized: "home.moveSheet.albumName"), text: $newAlbumName)
+            Button("common.cancel", role: .cancel) {
                 newAlbumName = ""
             }
-            Button("생성") {
+            Button("common.create") {
                 if !newAlbumName.isEmpty {
                     viewModel.createAlbumAndMove(albumTitle: newAlbumName)
                     newAlbumName = ""
                 }
             }
         } message: {
-            Text("사진을 저장할 새 앨범의 이름을 입력하세요")
+            Text("home.moveSheet.newAlbumMessage")
         }
-        .alert("앨범 삭제", isPresented: Binding(
+        .alert("home.moveSheet.deleteAlbum", isPresented: Binding(
             get: { albumToDelete != nil },
             set: { if !$0 { albumToDelete = nil } }
         )) {
-            Button("취소", role: .cancel) {
+            Button("common.cancel", role: .cancel) {
                 albumToDelete = nil
             }
-            Button("삭제", role: .destructive) {
+            Button("common.delete", role: .destructive) {
                 if let album = albumToDelete {
                     viewModel.deleteAlbum(album)
                     albumToDelete = nil
@@ -424,7 +424,7 @@ struct MoveToAlbumSheet: View {
             }
         } message: {
             if let album = albumToDelete {
-                Text("'\(album.title)' 앨범을 삭제하시겠습니까? 앨범 내 사진은 삭제되지 않습니다.")
+                Text(String(format: String(localized: "home.moveSheet.deleteAlbumMessage"), album.title))
             }
         }
     }
@@ -434,15 +434,15 @@ struct MoveToAlbumSheet: View {
         if movableAlbums.isEmpty {
             VStack(spacing: 20) {
                 ContentUnavailableView(
-                    "사용 가능한 앨범 없음",
+                    "home.moveSheet.noAlbums",
                     systemImage: "folder.badge.plus",
-                    description: Text("아래 버튼으로 새 앨범을 만들어주세요")
+                    description: Text("home.moveSheet.noAlbumsDescription")
                 )
                 
                 Button {
                     showingNewAlbumAlert = true
                 } label: {
-                    Label("새 앨범 만들기", systemImage: "folder.badge.plus")
+                    Label("home.moveSheet.newAlbum", systemImage: "folder.badge.plus")
                         .font(.headline)
                         .padding()
                         .frame(maxWidth: 200)
@@ -475,7 +475,7 @@ struct MoveToAlbumSheet: View {
                                     }
                                 }
                                 
-                                Text("\(album.photoCount)장")
+                                Text(String(format: String(localized: "common.photoCount"), album.photoCount))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -493,7 +493,7 @@ struct MoveToAlbumSheet: View {
                             Button(role: .destructive) {
                                 albumToDelete = album
                             } label: {
-                                Label("삭제", systemImage: "trash")
+                                Label("common.delete", systemImage: "trash")
                             }
                         }
                     }
@@ -507,7 +507,7 @@ struct MoveToAlbumSheet: View {
                         HStack {
                             Image(systemName: "folder.badge.plus")
                                 .foregroundStyle(.blue)
-                            Text("새 앨범 만들기")
+                            Text("home.moveSheet.newAlbum")
                                 .foregroundStyle(.blue)
                         }
                     }
