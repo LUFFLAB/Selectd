@@ -27,22 +27,22 @@ extension OnboardingStep {
     static let steps: [OnboardingStep] = [
         OnboardingStep(
             type: .swipeLeft,
-            title: "보관하기",
-            instruction: "좋은 사진이네요!\n왼쪽으로 스와이프해서 보관해보세요",
+            title: String(localized: "onboarding.step.keep.title"),
+            instruction: String(localized: "onboarding.step.keep.instruction"),
             cardIcon: "heart.fill",
             cardColor: "pink"
         ),
         OnboardingStep(
             type: .swipeRight,
-            title: "삭제하기",
-            instruction: "흐릿한 사진이에요\n오른쪽으로 스와이프해서 삭제해보세요",
+            title: String(localized: "onboarding.step.trash.title"),
+            instruction: String(localized: "onboarding.step.trash.instruction"),
             cardIcon: "xmark.circle.fill",
             cardColor: "gray"
         ),
         OnboardingStep(
             type: .permission,
-            title: "사진 접근 권한",
-            instruction: "이제 시작할 준비가 되었어요!\n사진 라이브러리 접근을 허용해주세요",
+            title: String(localized: "onboarding.step.permission.title"),
+            instruction: String(localized: "onboarding.step.permission.instruction"),
             cardIcon: "photo.on.rectangle.angled",
             cardColor: "orange"
         )

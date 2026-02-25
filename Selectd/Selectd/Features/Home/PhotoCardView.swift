@@ -23,7 +23,7 @@ struct PhotoCardView: View {
     @State private var offset: CGSize = .zero
     @State private var image: UIImage?
     @State private var isImageLoaded: Bool = false
-    @State private var locationName: String = "위치 없음"
+    @State private var locationName: String = String(localized: "photo.location.none")
     @State private var imageRequestID: PHImageRequestID?
     
     private let swipeThreshold: CGFloat = 100
@@ -211,7 +211,7 @@ struct PhotoCardView: View {
         guard let resources = PHAssetResource.assetResources(for: photoItem.asset).first,
               let fileSize = resources.value(forKey: "fileSize") as? Int64
         else {
-            return "알 수 없음"
+            return String(localized: "common.unknown")
         }
         
         let formatter = ByteCountFormatter()
@@ -228,7 +228,7 @@ struct PhotoCardView: View {
     
     private func loadLocationName() async {
         guard let location = photoItem.asset.location else {
-            locationName = "위치 없음"
+            locationName = String(localized: "photo.location.none")
             return
         }
         guard let request = MKReverseGeocodingRequest(location: location) else { return }
@@ -236,7 +236,7 @@ struct PhotoCardView: View {
         do {
             let mapItems = try await request.mapItems
             guard let mapItem = mapItems.first else {
-                locationName = "위치 없음"
+                locationName = String(localized: "photo.location.none")
                 return
             }
             let addressRepresentations = mapItem.addressRepresentations
@@ -257,11 +257,11 @@ struct PhotoCardView: View {
             else if let regionName = addressRepresentations?.regionName {
                 locationName = regionName
             } else {
-                locationName = "위치 없음"
+                locationName = String(localized: "photo.location.none")
             }
         } catch {
             // 실패시 위치없음 처리
-            locationName = "위치 없음"
+            locationName = String(localized: "photo.location.none")
         }
     }
     

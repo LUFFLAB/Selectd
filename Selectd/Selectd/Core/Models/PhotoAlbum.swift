@@ -49,7 +49,7 @@ struct PhotoAlbum: Identifiable, Equatable {
     // 전체 사진 (기본)
     static let allPhotos = PhotoAlbum(
         id: "all_photos",
-        title: "모든 사진",
+        title: String(localized: "album.allPhotos"),
         assetCollection: nil,
         photoCount: 0,
         type: .allPhotos
