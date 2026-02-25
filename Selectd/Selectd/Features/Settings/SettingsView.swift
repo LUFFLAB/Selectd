@@ -22,20 +22,20 @@ struct SettingsView: View {
                     ProgressView()
                 }
             }
-            .navigationTitle("설정")
+            .navigationTitle("tab.settings")
         }
         .task {
             if viewModel == nil {
                 viewModel = SettingsViewModel(decisionManager: decisionManager)
             }
         }
-        .alert("온보딩 초기화", isPresented: $showOnboardingResetAlert) {
-            Button("취소", role: .cancel) {}
-            Button("초기화") {
+        .alert("settings.resetOnboarding.title", isPresented: $showOnboardingResetAlert) {
+            Button("common.cancel", role: .cancel) {}
+            Button("settings.reset") {
                 viewModel?.resetOnboarding()
             }
         } message: {
-            Text("앱을 다시 시작하면 온보딩이 표시됩니다.")
+            Text("settings.resetOnboarding.message")
         }
     }
 
@@ -85,21 +85,21 @@ struct SettingsView: View {
     private func appInfoSection(viewModel: SettingsViewModel) -> some View {
         Section {
             HStack {
-                Label("앱 버전", systemImage: "info.circle")
+                Label("settings.appVersion", systemImage: "info.circle")
                 Spacer()
                 Text(viewModel.appVersion)
                     .foregroundStyle(.secondary)
             }
 
             Link(destination: URL(string: "https://festive-manatee-1eb.notion.site/PhotoCleaner-31175887d6fa801bb2c9c61892c6d886?pvs=73")!) {
-                Label("개인정보 처리방침", systemImage: "hand.raised")
+                Label("settings.privacyPolicy", systemImage: "hand.raised")
             }
 
             Link(destination: URL(string: "https://festive-manatee-1eb.notion.site/PhotoCleaner-31175887d6fa8087b17fefd3035461d6")!) {
-                Label("이용약관", systemImage: "doc.text")
+                Label("settings.terms", systemImage: "doc.text")
             }
         } header: {
-            Text("앱 정보")
+            Text("settings.appInfo")
         }
     }
 
@@ -110,14 +110,14 @@ struct SettingsView: View {
             Button {
                 viewModel.requestReview()
             } label: {
-                Label("앱 평가하기", systemImage: "star.fill")
+                Label("settings.rateApp", systemImage: "star.fill")
             }
 
             Link(destination: URL(string: "mailto:a6gongi@naver.com")!) {
-                Label("문의하기", systemImage: "envelope")
+                Label("settings.contact", systemImage: "envelope")
             }
         } header: {
-            Text("피드백")
+            Text("settings.feedback")
         }
     }
 
@@ -128,10 +128,10 @@ struct SettingsView: View {
             Button {
                 showOnboardingResetAlert = true
             } label: {
-                Label("온보딩 다시 보기", systemImage: "arrow.counterclockwise")
+                Label("settings.showOnboardingAgain", systemImage: "arrow.counterclockwise")
             }
         } header: {
-            Text("사용법")
+            Text("settings.howToUse")
         }
     }
 }

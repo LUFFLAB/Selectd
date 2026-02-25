@@ -163,11 +163,11 @@ struct OnboardingStepView: View {
         VStack(spacing: 0) {
             // 상단 메타데이터 영역
             HStack {
-                Label("예시 사진", systemImage: "calendar")
+                Label("onboarding.samplePhoto", systemImage: "calendar")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
-                Label("서울", systemImage: "location.fill")
+                Label("onboarding.sampleLocation", systemImage: "location.fill")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -278,13 +278,13 @@ struct OnboardingStepView: View {
                     .foregroundStyle(.green)
             }
             
-            Text("성공했어요!")
+            Text("onboarding.success")
                 .font(.system(size: 24, weight: .bold))
             
             Button {
                 onComplete()
             } label: {
-                Text("다음")
+                Text("common.next")
                     .font(.headline)
                     .foregroundStyle(.white)
                     .frame(width: 200)
@@ -304,7 +304,7 @@ struct OnboardingStepView: View {
             Button {
                 onComplete()
             } label: {
-                Text("권한 허용하고 시작하기")
+                Text("onboarding.allowAndStart")
                     .font(.headline)
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
