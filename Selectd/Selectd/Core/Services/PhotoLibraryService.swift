@@ -171,7 +171,7 @@ final class PhotoLibraryService {
     func prefetchImages(for assets: [PHAsset], targetSize: CGSize) {
         let options = PHImageRequestOptions()
         options.deliveryMode = .opportunistic
-        options.isNetworkAccessAllowed = false
+        options.isNetworkAccessAllowed = true
         imageManager.startCachingImages(for: assets, targetSize: targetSize,
                                         contentMode: .aspectFill, options: options)
     }
