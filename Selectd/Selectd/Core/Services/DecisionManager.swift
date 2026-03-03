@@ -25,7 +25,7 @@ struct DecisionHistoryItem {
 @Observable
 @MainActor
 final class DecisionManager {
-    static let defaultMaxUndoCount = 10
+    static let defaultMaxUndoCount = 30
     static let premiumMaxUndoCount = 50
     private static let maxUndoCountKey = "max_undo_count"
 
