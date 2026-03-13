@@ -966,31 +966,31 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Allow Access and Start"
+            "value": "Continue"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "권한 허용하고 시작하기"
+            "value": "계속"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "允许访问并开始"
+            "value": "继续"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "允許存取並開始"
+            "value": "繼續"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "アクセスを許可して開始"
+            "value": "続ける"
           }
         }
       }
@@ -1306,31 +1306,31 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Allow Photo Access"
+            "value": "Continue"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "사진 접근 허용"
+            "value": "계속"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "允许访问照片"
+            "value": "继续"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "允許存取照片"
+            "value": "繼續"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "写真へのアクセスを許可"
+            "value": "続ける"
           }
         }
       }

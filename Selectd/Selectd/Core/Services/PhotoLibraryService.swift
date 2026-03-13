@@ -10,7 +10,7 @@ import UIKit
 
 @Observable
 @MainActor
-final class PhotoLibraryService {
+final class PhotoLibraryService: PhotoLibraryServiceProtocol {
     private(set) var assets: [PHAsset] = []
     private(set) var albums: [PhotoAlbum] = []
     private let imageManager = PHCachingImageManager()

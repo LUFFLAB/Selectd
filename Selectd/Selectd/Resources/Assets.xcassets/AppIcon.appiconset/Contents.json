@@ -1,7 +1,7 @@
 {
   "images" : [
     {
-      "filename" : "photologo.png",
+      "filename" : "logot.png",
       "idiom" : "universal",
       "platform" : "ios",
       "size" : "1024x1024"
@@ -13,7 +13,7 @@
           "value" : "dark"
         }
       ],
-      "filename" : "photologo 1.png",
+      "filename" : "logot 1.png",
       "idiom" : "universal",
       "platform" : "ios",
       "size" : "1024x1024"
@@ -25,7 +25,7 @@
           "value" : "tinted"
         }
       ],
-      "filename" : "photologo 2.png",
+      "filename" : "logot 2.png",
       "idiom" : "universal",
       "platform" : "ios",
       "size" : "1024x1024"

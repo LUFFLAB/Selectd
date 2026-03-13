@@ -12,7 +12,7 @@ import Photos
 @Observable
 @MainActor
 final class HomeViewModel {
-    private let photoService: PhotoLibraryService
+    private let photoService: any PhotoLibraryServiceProtocol
     private let decisionManager: DecisionManager
     
     // MARK: - Published State
@@ -71,7 +71,7 @@ final class HomeViewModel {
     
     // MARK: - Initialization
     
-    init(photoService: PhotoLibraryService, decisionManager: DecisionManager) {
+    init(photoService: any PhotoLibraryServiceProtocol, decisionManager: DecisionManager) {
         self.photoService = photoService
         self.decisionManager = decisionManager
     }
