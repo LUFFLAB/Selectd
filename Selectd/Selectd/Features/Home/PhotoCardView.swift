@@ -23,9 +23,10 @@ struct PhotoCardView: View {
     @State private var offset: CGSize = .zero
     @State private var image: UIImage?
     @State private var isImageLoaded: Bool = false
-    @State private var locationName: String = String(localized: "photo.location.none")
+    @State private var locationName: String = .init(localized: "photo.location.none")
     @State private var imageRequestID: PHImageRequestID?
-    
+    @State private var hasTriggeredHaptic: Bool = false
+
     private let swipeThreshold: CGFloat = 100
     
     var body: some View {
@@ -73,6 +74,9 @@ struct PhotoCardView: View {
                     .fill(Color(.systemBackground))
             )
             .shadow(color: colorScheme == .dark ? .accentColor.opacity(0.15) : .black.opacity(0.1), radius: 4)
+            .sensoryFeedback(.impact(weight: .medium), trigger: hasTriggeredHaptic) { _, new in
+                new == true
+            }
             .frame(width: geometry.size.width, height: geometry.size.height)
             .offset(offset)
             .rotationEffect(.degrees(Double(offset.width / 20)))
@@ -81,8 +85,10 @@ struct PhotoCardView: View {
                     .onChanged { gesture in
                         offset = gesture.translation
                         onSwipeChanged(gesture.translation.width)
+                        updateHapticTrigger(translationWidth: gesture.translation.width)
                     }
                     .onEnded { gesture in
+                        hasTriggeredHaptic = false
                         handleSwipeEnd(translation: gesture.translation, geometry: geometry)
                     }
             )
@@ -177,6 +183,15 @@ struct PhotoCardView: View {
     
     // MARK: - Private Methods
     
+    private func updateHapticTrigger(translationWidth: CGFloat) {
+        let crossedThreshold = abs(translationWidth) >= swipeThreshold
+        if crossedThreshold, !hasTriggeredHaptic {
+            hasTriggeredHaptic = true
+        } else if !crossedThreshold, hasTriggeredHaptic {
+            hasTriggeredHaptic = false
+        }
+    }
+
     private func handleSwipeEnd(translation: CGSize, geometry: GeometryProxy) {
         let swipeDistance = translation.width
         
