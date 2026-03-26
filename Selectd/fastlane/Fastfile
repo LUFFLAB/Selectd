@@ -1,0 +1,60 @@
+# This file contains the fastlane.tools configuration
+# You can find the documentation at https://docs.fastlane.tools
+#
+# For a list of all available actions, check out
+#
+#     https://docs.fastlane.tools/actions
+#
+# For a list of all available plugins, check out
+#
+#     https://docs.fastlane.tools/plugins/available-plugins
+#
+
+# Uncomment the line if you want fastlane to automatically update itself
+# update_fastlane
+
+default_platform(:ios)
+
+platform :ios do
+  desc "patch 버전 업 후 App Store 배포 (1.0.0 → 1.0.1)"
+  lane :patch do
+    increment_version_number(bump_type: "patch", xcodeproj: "Selectd.xcodeproj")
+    increment_build_number
+    build_and_upload
+  end
+
+  desc "minor 버전 업 후 App Store 배포 (1.0.0 → 1.1.0)"
+  lane :minor do
+    increment_version_number(bump_type: "minor", xcodeproj: "Selectd.xcodeproj")
+    increment_build_number
+    build_and_upload
+  end
+
+  desc "major 버전 업 후 App Store 배포 (1.0.0 → 2.0.0)"
+  lane :major do
+    increment_version_number(bump_type: "major", xcodeproj: "Selectd.xcodeproj")
+    increment_build_number
+    build_and_upload
+  end
+
+  private_lane :build_and_upload do
+    gym(
+      scheme: "Selectd",
+      export_method: "app-store",
+      clean: true
+    )
+    deliver(
+      submit_for_review: true,
+      automatic_release: true,
+      skip_screenshots: true,
+      skip_metadata: true,
+      release_notes: {
+        "ko" => "버그 수정 및 성능 개선",
+        "en-US" => "Bug fixes and improvements"
+      },
+      submission_information: {
+        export_compliance_uses_encryption: false
+      }
+    )
+  end
+end
