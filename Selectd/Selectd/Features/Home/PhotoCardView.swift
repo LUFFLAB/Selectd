@@ -26,6 +26,7 @@ struct PhotoCardView: View {
     @State private var locationName: String = .init(localized: "photo.location.none")
     @State private var imageRequestID: PHImageRequestID?
     @State private var hasTriggeredHaptic: Bool = false
+    @AppStorage("haptic_enabled") private var hapticEnabled: Bool = true
 
     private let swipeThreshold: CGFloat = 100
     
@@ -75,7 +76,7 @@ struct PhotoCardView: View {
             )
             .shadow(color: colorScheme == .dark ? .accentColor.opacity(0.15) : .black.opacity(0.1), radius: 4)
             .sensoryFeedback(.impact(weight: .medium), trigger: hasTriggeredHaptic) { _, new in
-                new == true
+                new == true && hapticEnabled
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
             .offset(offset)

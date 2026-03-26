@@ -12,6 +12,7 @@ struct SettingsView: View {
 
     @State private var viewModel: SettingsViewModel?
     @State private var showOnboardingResetAlert = false
+    @AppStorage("haptic_enabled") private var hapticEnabled: Bool = true
 
     var body: some View {
         NavigationStack {
@@ -45,9 +46,23 @@ struct SettingsView: View {
     private func settingsList(viewModel: SettingsViewModel) -> some View {
         List {
 //            generalSection(viewModel: viewModel)
+            generalSection()
             appInfoSection(viewModel: viewModel)
             feedbackSection(viewModel: viewModel)
             tutorialSection()
+        }
+    }
+
+    // 일반 설정
+
+    @ViewBuilder
+    private func generalSection() -> some View {
+        Section {
+            Toggle(isOn: $hapticEnabled) {
+                Label("settings.hapticFeedback", systemImage: "hand.tap")
+            }
+        } header: {
+            Text("settings.general")
         }
     }
 
