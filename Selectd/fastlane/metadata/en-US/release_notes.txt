@@ -1,1 +1,1 @@
-You can now turn haptic feedback on or off in the Settings tab.
+You can now rate the app while using it.
