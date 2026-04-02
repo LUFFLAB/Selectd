@@ -38,6 +38,7 @@ platform :ios do
   end
 
   private_lane :build_and_upload do
+    match(type: "appstore", readonly: true)
     gym(
       scheme: "Selectd",
       export_method: "app-store",
@@ -47,11 +48,7 @@ platform :ios do
       submit_for_review: true,
       automatic_release: true,
       skip_screenshots: true,
-      skip_metadata: true,
-      release_notes: {
-        "ko" => "버그 수정 및 성능 개선",
-        "en-US" => "Bug fixes and improvements"
-      },
+      skip_metadata: false,
       submission_information: {
         export_compliance_uses_encryption: false
       }
