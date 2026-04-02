@@ -13,6 +13,7 @@ struct SelectdApp: App {
     @State private var photoService = PhotoLibraryService()
     @State private var decisionManager = DecisionManager()
     @State private var trashManager = TrashManager()
+    @State private var reviewManager = ReviewRequestManager()
 
     var body: some Scene {
         WindowGroup {
@@ -21,6 +22,7 @@ struct SelectdApp: App {
                 .environment(photoService)
                 .environment(decisionManager)
                 .environment(trashManager)
+                .environment(reviewManager)
         }
     }
 }

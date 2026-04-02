@@ -14,6 +14,7 @@ import Photos
 final class HomeViewModel {
     private let photoService: any PhotoLibraryServiceProtocol
     private let decisionManager: DecisionManager
+    private let reviewManager: ReviewRequestManager
     
     // MARK: - Published State
     
@@ -71,9 +72,14 @@ final class HomeViewModel {
     
     // MARK: - Initialization
     
-    init(photoService: any PhotoLibraryServiceProtocol, decisionManager: DecisionManager) {
+    init(
+        photoService: any PhotoLibraryServiceProtocol,
+        decisionManager: DecisionManager,
+        reviewManager: ReviewRequestManager
+    ) {
         self.photoService = photoService
         self.decisionManager = decisionManager
+        self.reviewManager = reviewManager
     }
     
     // MARK: - Public Methods
@@ -292,6 +298,7 @@ final class HomeViewModel {
         let oldIndex = currentCardIndex
         currentCardIndex += 1
         decisionManager.moveToNext()
+        reviewManager.recordSwipe()  // Design Ref: §3 — 스와이프마다 카운트, 조건 충족 시 shouldRequestReview = true
         prefetchUpcomingImages()
         stopCachingPassedImage(at: oldIndex - 2)
     }

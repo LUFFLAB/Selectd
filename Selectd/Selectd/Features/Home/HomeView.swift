@@ -6,12 +6,15 @@
 //
 
 import Photos
+import StoreKit
 import SwiftUI
 
 struct HomeView: View {
     @Environment(PhotoLibraryService.self) private var photoService
     @Environment(DecisionManager.self) private var decisionManager
-    
+    @Environment(ReviewRequestManager.self) private var reviewManager
+    @Environment(\.requestReview) private var requestReview
+
     @State private var viewModel: HomeViewModel?
     @State private var currentSwipeOffset: CGFloat = 0
     
@@ -49,11 +52,18 @@ struct HomeView: View {
                 if viewModel == nil {
                     viewModel = HomeViewModel(
                         photoService: photoService,
-                        decisionManager: decisionManager
+                        decisionManager: decisionManager,
+                        reviewManager: reviewManager
                     )
                     await viewModel?.loadAlbums()
                     await viewModel?.loadPhotos()
                 }
+            }
+            .onChange(of: reviewManager.shouldRequestReview) { _, should in
+                // Design Ref: §2 — View에서 requestReview() 호출 후 didRequestReview()로 상태 초기화
+                guard should else { return }
+                requestReview()
+                reviewManager.didRequestReview()
             }
             .sheet(
                 isPresented: Binding(
@@ -418,4 +428,5 @@ private struct UpcomingPhotoThumbnail: View {
     HomeView()
         .environment(PhotoLibraryService())
         .environment(DecisionManager())
+        .environment(ReviewRequestManager())
 }
