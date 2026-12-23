@@ -414,7 +414,7 @@ struct OrganizeView: View {
 
     private var lastTappedPhoto: (() -> Void)? {
         guard let deck, deck.canGoBack else { return nil }
-        return { deck.browse(forward: false) }
+        return { deck.tap(.previous) }
     }
 
     private var videoBoundaryUndo: DeckUndo? {

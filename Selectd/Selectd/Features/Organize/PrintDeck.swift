@@ -315,7 +315,7 @@ struct PrintDeck<Header: View>: View {
                         guard ready.contains(photo.id), model.current?.id == photo.id else { return }
                         withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { inspecting = true }
                     case .second(let tap):
-                        model.browse(forward: tap.location.x >= width / 3)
+                        model.tap(tap.location.x < width / 3 ? .previous : .keepAndAdvance)
                     }
                 })
             .accessibilityElement(children: .ignore)
@@ -323,7 +323,7 @@ struct PrintDeck<Header: View>: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { inspecting.toggle() }
             .accessibilityAdjustableAction { direction in
-                model.browse(forward: direction == .increment)
+                model.tap(direction == .increment ? .keepAndAdvance : .previous)
             }
             .accessibilityActions {
                 if overview != nil { Button("moments.grid", action: openGrid) }

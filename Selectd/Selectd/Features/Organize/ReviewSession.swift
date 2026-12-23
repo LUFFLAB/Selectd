@@ -1,6 +1,6 @@
 import Photos
 
-extension IndexSet {
+private extension IndexSet {
     func nextPending(after index: Int, count: Int) -> Int? {
         guard index >= 0, index < count else { return nil }
         if let next = ((index + 1)..<count).first(where: { !contains($0) }) { return next }
@@ -13,31 +13,55 @@ extension IndexSet {
     }
 }
 
-// Taps follow viewing order, which can jump between stories. They don't consume
-// the undo stack reserved for swipes and edits to the photo library.
-struct TapHistory {
+enum StoryTap {
+    case previous
+    case keepAndAdvance
+}
+
+// Photos and clips share the same travel history. Only explicit swipes and edits
+// consume the limited undo stack in DecisionManager.
+struct StoryProgress {
+    private(set) var reviewed = IndexSet()
     private var past = [Int]()
     private var future = [Int]()
 
     var canGoBack: Bool { !past.isEmpty }
 
-    func next(after index: Int, reviewed: IndexSet, count: Int) -> Int? {
+    func next(after index: Int, count: Int) -> Int? {
         future.last ?? reviewed.nextPending(after: index, count: count)
     }
 
-    func previous(before index: Int, reviewed: IndexSet) -> Int? {
+    func previous(before index: Int) -> Int? {
         past.last ?? reviewed.previousPending(before: index)
     }
 
-    mutating func back(from index: Int, reviewed: IndexSet, count: Int) -> Int? {
-        guard let target = past.popLast() ?? reviewed.previousPending(before: index) else { return nil }
-        if index < count { future.append(index) }
-        return target
+    mutating func tap(_ action: StoryTap, at index: Int, id: String?, count: Int,
+                      decisions: DecisionManager) -> Int? {
+        switch action {
+        case .keepAndAdvance:
+            guard index < count, let id, decisions.keepOnTap(id) else { return nil }
+            past.append(index)
+            return advanceAfterDecision(at: index, count: count)
+        case .previous:
+            guard let target = past.popLast() ?? reviewed.previousPending(before: index) else { return nil }
+            if index < count { future.append(index) }
+            return target
+        }
     }
 
-    mutating func advance(from index: Int, reviewed: IndexSet, count: Int, tapped: Bool) -> Int {
-        if tapped { past.append(index) }
+    mutating func advanceAfterDecision(at index: Int, count: Int) -> Int {
+        reviewed.insert(index)
         return future.popLast() ?? reviewed.nextPending(after: index, count: count) ?? count
+    }
+
+    mutating func recordSelection(_ indices: [Int]) {
+        reviewed.formUnion(IndexSet(indices))
+        jump()
+    }
+
+    mutating func restore(_ index: Int, to decision: PhotoDecision) {
+        if decision != .kept { reviewed.remove(index) }
+        jump()
     }
 
     mutating func jump() {
@@ -45,6 +69,7 @@ struct TapHistory {
     }
 
     mutating func regroup(using indices: [Int: Int]) {
+        reviewed = IndexSet(indices.values)
         past = past.compactMap { indices[$0] }
         jump()
     }

@@ -93,7 +93,7 @@ struct HomeView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.canvas.ignoresSafeArea())
-        .modifier(LastPhotoUndo(previous: model.previous, back: model.canGoBack ? { model.browse(forward: false) } : nil) {
+        .modifier(LastPhotoUndo(previous: model.previous, back: model.canGoBack ? { model.tap(.previous) } : nil) {
             model.undo()
         })
     }

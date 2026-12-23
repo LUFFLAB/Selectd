@@ -40,7 +40,7 @@ struct SwipeSessionTests {
         for index in photos.indices {
             #expect(deck.current?.id == String(index))
             #expect(deck.position == index % Moment.capacity)
-            deck.browse(forward: true)
+            deck.tap(.keepAndAdvance)
         }
         #expect(deck.isCompleted)
         #expect(deck.reviewedCount(.kept) == 200)
@@ -53,24 +53,41 @@ struct SwipeSessionTests {
         #expect(photos.allSatisfy { restored.getDecision(for: $0.localIdentifier) == .kept })
     }
 
+    @Test("건너뛴 사진을 다시 열어 탭하면 그 한 장만 남고 왼쪽 탭은 기록을 바꾸지 않는다")
+    func tappedFromLater() {
+        let session = ReviewSession(photos: (0..<3).map(GridAsset.init), title: "")
+        let decisions = DecisionManager(defaults: defaults)
+        decisions.apply(["0": .later, "1": .later, "2": .later])
+        let deck = model(decisions)
+        deck.open(session)
+        deck.tap(.keepAndAdvance)
+        deck.tap(.previous)
+        #expect(deck.current?.id == "0")
+        let saved = DecisionManager(defaults: defaults)
+        #expect(saved.decisions == ["0": .kept, "1": .later, "2": .later])
+        let reopened = model(saved)
+        reopened.open(session)
+        #expect(reopened.current?.id == "1")
+    }
+
     @Test("왼쪽 탭은 취소 한도와 상관없이 본 순서대로 돌아가고 다시 넘겨도 중복 기록하지 않는다")
     func storyHistory() {
         defaults.set(2, forKey: "max_undo_count")
         let decisions = DecisionManager(defaults: defaults)
         let deck = model(decisions)
         deck.open(ReviewSession(photos: (0..<60).map(GridAsset.init), title: ""))
-        for _ in 0..<48 { deck.browse(forward: true) }
+        for _ in 0..<48 { deck.tap(.keepAndAdvance) }
         let revision = decisions.revision
         for index in (0..<48).reversed() {
-            deck.browse(forward: false)
+            deck.tap(.previous)
             #expect(deck.current?.id == String(index))
             #expect(deck.remaining.contains { $0.id == String(index) })
             #expect(decisions.getDecision(for: String(index)) == .kept)
         }
-        deck.browse(forward: false)
+        deck.tap(.previous)
         #expect(deck.current?.id == "0")
         for index in 1...48 {
-            deck.browse(forward: true)
+            deck.tap(.keepAndAdvance)
             #expect(deck.current?.id == String(index))
         }
         #expect(deck.currentCardIndex == 48)
@@ -89,13 +106,13 @@ struct SwipeSessionTests {
         deck.showStory(deck.stories[3])
         #expect(deck.current?.id == "36")
         #expect(decisions.decisions.isEmpty)
-        deck.browse(forward: true)
+        deck.tap(.keepAndAdvance)
         deck.showStory(deck.stories[0])
         #expect(deck.current?.id == "0")
         #expect(decisions.decisions == ["36": .kept])
-        deck.browse(forward: false)
+        deck.tap(.previous)
         #expect(deck.current?.id == "36")
-        deck.browse(forward: true)
+        deck.tap(.keepAndAdvance)
         #expect(deck.current?.id == "0")
         #expect(decisions.decisions == ["36": .kept])
     }
@@ -105,15 +122,15 @@ struct SwipeSessionTests {
         let decisions = DecisionManager(defaults: defaults)
         let deck = model(decisions)
         deck.open(ReviewSession(photos: (0..<15).map(GridAsset.init), title: ""))
-        for _ in 0..<13 { deck.browse(forward: true) }
-        deck.browse(forward: false)
-        deck.browse(forward: false)
+        for _ in 0..<13 { deck.tap(.keepAndAdvance) }
+        deck.tap(.previous)
+        deck.tap(.previous)
         #expect(deck.current?.id == "11")
         deck.decide(.trash, for: "11")
         #expect(deck.current?.id == "12")
         #expect(decisions.trashedIDs == ["11"])
-        deck.browse(forward: true)
-        deck.browse(forward: true)
+        deck.tap(.keepAndAdvance)
+        deck.tap(.keepAndAdvance)
         #expect(deck.current?.id == "14")
         #expect(deck.previous?.id == "11")
         deck.undo()
@@ -121,7 +138,7 @@ struct SwipeSessionTests {
         #expect(deck.current?.id == "11")
         #expect(decisions.getDecision(for: "11") == .kept)
         #expect(deck.reviewedCount(.kept) == 14)
-        deck.browse(forward: true)
+        deck.tap(.keepAndAdvance)
         #expect(deck.current?.id == "14")
         #expect(!deck.canUndo)
     }
@@ -131,17 +148,17 @@ struct SwipeSessionTests {
         let decisions = DecisionManager(defaults: defaults)
         let deck = model(decisions)
         deck.open(ReviewSession(photos: (0..<2).map(GridAsset.init), title: ""))
-        deck.browse(forward: true)
+        deck.tap(.keepAndAdvance)
         #expect(deck.stagedPhotos.map(\.id) == ["1", "0"])
         #expect(deck.nextPhoto == nil)
-        deck.browse(forward: true)
+        deck.tap(.keepAndAdvance)
         #expect(deck.isCompleted && deck.canGoBack)
-        deck.browse(forward: false)
+        deck.tap(.previous)
         #expect(deck.current?.id == "1")
-        deck.browse(forward: false)
+        deck.tap(.previous)
         #expect(deck.stagedPhotos.map(\.id) == ["0", "1"])
-        deck.browse(forward: true)
-        deck.browse(forward: true)
+        deck.tap(.keepAndAdvance)
+        deck.tap(.keepAndAdvance)
         #expect(deck.isCompleted)
         #expect(decisions.decisions == ["0": .kept, "1": .kept])
     }
@@ -153,9 +170,9 @@ struct SwipeSessionTests {
         let decisions = DecisionManager(defaults: defaults)
         let deck = model(decisions)
         deck.open(ReviewSession(photos: photos, title: ""))
-        deck.browse(forward: true)
-        deck.browse(forward: true)
-        deck.browse(forward: false)
+        deck.tap(.keepAndAdvance)
+        deck.tap(.keepAndAdvance)
+        deck.tap(.previous)
         let pending = await PendingLibrary.load(photos, moments: [source], filed: [], decisions: decisions.decisions, active: "")
         let day = pending.day(containing: photos[1])
         #expect(day.assets.map(\.localIdentifier) == ["1", "2", "3", "4"])
@@ -166,7 +183,7 @@ struct SwipeSessionTests {
         deck.undo()
         #expect(deck.current?.id == "1")
         #expect(decisions.decisions == ["0": .kept, "1": .kept])
-        deck.browse(forward: true)
+        deck.tap(.keepAndAdvance)
         #expect(deck.current?.id == "2")
     }
 

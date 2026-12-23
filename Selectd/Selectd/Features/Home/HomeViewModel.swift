@@ -27,8 +27,8 @@ final class HomeViewModel {
     private var edits: [String: LibraryEdit] = [:]
     private(set) var recentAlbumIDs: [String] = []
     private(set) var photoItems: [PhotoItem] = []
-    private var taps = TapHistory()
-    var canGoBack: Bool { taps.canGoBack }
+    private var progress = StoryProgress()
+    var canGoBack: Bool { progress.canGoBack }
 
     private struct Step {
         let indices: [Int]
@@ -36,7 +36,7 @@ final class HomeViewModel {
     }
     private var history = [Step]()
     @ObservationIgnored private var prefetched = [PHAsset]()
-    private var reviewed = IndexSet()
+    private var reviewed: IndexSet { progress.reviewed }
     private var cursor = 0
     var currentCardIndex: Int { reviewed.count }
     private(set) var isLoading = false
@@ -80,11 +80,11 @@ final class HomeViewModel {
     }
 
     private var nextPending: Int? {
-        taps.next(after: cursor, reviewed: reviewed, count: photoItems.count)
+        progress.next(after: cursor, count: photoItems.count)
     }
 
     private var previousPending: Int? {
-        taps.previous(before: cursor, reviewed: reviewed)
+        progress.previous(before: cursor)
     }
 
     func reviewedCount(_ decision: PhotoDecision) -> Int {
@@ -113,20 +113,16 @@ final class HomeViewModel {
     func show(_ id: String) {
         guard !isBusy, let index = section?.range.first(where: { photoItems[$0].id == id }),
               !reviewed.contains(index), cursor != index else { return }
-        taps.jump()
+        progress.jump()
         focus(index)
     }
 
-    func browse(forward: Bool) {
-        guard !isBusy else { return }
-        if forward {
-            guard let current, decisionManager.keepOnTap(current.id) else { return }
-            lastRevision = decisionManager.revision
-            reviewed.insert(cursor)
-            focus(taps.advance(from: cursor, reviewed: reviewed, count: photoItems.count, tapped: true))
-        } else if let target = taps.back(from: cursor, reviewed: reviewed, count: photoItems.count) {
-            focus(target)
-        }
+    func tap(_ action: StoryTap) {
+        guard !isBusy,
+              let target = progress.tap(action, at: cursor, id: current?.id, count: photoItems.count,
+                                        decisions: decisionManager) else { return }
+        if action == .keepAndAdvance { lastRevision = decisionManager.revision }
+        focus(target)
     }
 
     struct Story: Identifiable {
@@ -161,7 +157,7 @@ final class HomeViewModel {
         guard !isBusy, sections.indices.contains(story.id),
               let index = sections[story.id].range.first(where: { photoItems[$0].id == story.cover.id }),
               isVisible(index) else { return }
-        taps.jump()
+        progress.jump()
         focus(index)
     }
 
@@ -185,8 +181,7 @@ final class HomeViewModel {
         recentAlbumIDs.removeAll()
         photoItems.removeAll()
         history.removeAll()
-        taps = TapHistory()
-        reviewed.removeAll()
+        progress = StoryProgress()
         focus(0)
     }
 
@@ -218,9 +213,8 @@ final class HomeViewModel {
             guard !indices.isEmpty else { return nil }
             return Step(indices: indices, previous: step.previous?.filter { !missing.contains($0.key) })
         }
-        taps.regroup(using: remap)
+        progress.regroup(using: remap)
         photoItems = retained
-        reviewed = IndexSet(integersIn: retained.indices)
         sectionIndex = sections.count
         focus(retained.count)
     }
@@ -312,8 +306,9 @@ final class HomeViewModel {
             decisionManager.restore(snapshot, ifCurrent: lastRevision)
             lastRevision = decisionManager.revision
             history.removeLast()
-            for item in step.indices where snapshot[photoItems[item].id] != .kept { reviewed.remove(item) }
-            taps.jump()
+            for item in step.indices {
+                progress.restore(item, to: decisionManager.getDecision(for: photoItems[item].id))
+            }
             focus(index)
             completion()
             return
@@ -336,8 +331,7 @@ final class HomeViewModel {
                 lastRevision = decisionManager.revision
                 edits[previous.id] = nil
                 history.removeLast()
-                if decisionManager.getDecision(for: previous.id) != .kept { reviewed.remove(index) }
-                taps.jump()
+                progress.restore(index, to: decisionManager.getDecision(for: previous.id))
                 focus(index)
             } catch {
                 errorMessage = error.localizedDescription
@@ -354,9 +348,8 @@ final class HomeViewModel {
         let previous = decisionManager.apply(changes)
         remember(Step(indices: indices, previous: previous))
         lastRevision = decisionManager.revision
-        for index in indices { reviewed.insert(index) }
+        progress.recordSelection(indices)
         loadAhead(from: cursor)
-        taps.jump()
         if indices.contains(cursor) { focus(nextPending ?? photoItems.count) }
     }
 
@@ -365,9 +358,8 @@ final class HomeViewModel {
         decisionManager.recordDecision(for: current.id, decision: decision)
         lastRevision = decisionManager.revision
         remember(Step(indices: [cursor], previous: nil))
-        reviewed.insert(cursor)
         if decision != .later { reviewManager.recordSwipe() }
-        focus(taps.advance(from: cursor, reviewed: reviewed, count: photoItems.count, tapped: false))
+        focus(progress.advanceAfterDecision(at: cursor, count: photoItems.count))
     }
 
     private func remember(_ step: Step) {

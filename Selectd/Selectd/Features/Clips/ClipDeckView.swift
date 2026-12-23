@@ -13,9 +13,8 @@ struct ClipDeckView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("haptic_enabled") private var hapticEnabled = true
     @State private var index = 0
-    @State private var reviewed = IndexSet()
     @State private var history = [Int]()
-    @State private var taps = TapHistory()
+    @State private var progress = StoryProgress()
     @State private var playback = ClipPlayback()
     @State private var fullFrame = false
     @State private var offset: CGFloat = 0
@@ -32,10 +31,10 @@ struct ClipDeckView: View {
         assets.indices.contains(index) ? assets[index] : nil
     }
 
-    private var next: Int? { taps.next(after: index, reviewed: reviewed, count: assets.count) }
+    private var next: Int? { progress.next(after: index, count: assets.count) }
 
     private var canUndo: Bool {
-        guard let last = history.last else { return reviewed.isEmpty && prior != nil }
+        guard let last = history.last else { return progress.reviewed.isEmpty && prior != nil }
         return assets.indices.contains(last) && decisions.decisionHistory.last?.assetID == assets[last].localIdentifier
     }
 
@@ -46,17 +45,11 @@ struct ClipDeckView: View {
         return PhotoItem(asset: item, decision: decisions.getDecision(for: item.localIdentifier))
     }
 
-    private func browse(forward: Bool) {
+    private func tap(_ action: StoryTap) {
         guard movement == nil else { return }
-        let target: Int
-        if forward {
-            guard let current, decisions.keepOnTap(current.localIdentifier) else { return }
-            reviewed.insert(index)
-            target = taps.advance(from: index, reviewed: reviewed, count: assets.count, tapped: true)
-        } else if let priorIndex = taps.back(from: index, reviewed: reviewed, count: assets.count) {
-            target = priorIndex
-        } else {
-            if reviewed.isEmpty { backToPhotos?() }
+        guard let target = progress.tap(action, at: index, id: current?.localIdentifier, count: assets.count,
+                                        decisions: decisions) else {
+            if action == .previous && progress.reviewed.isEmpty { backToPhotos?() }
             return
         }
         playback.stop()
@@ -126,7 +119,7 @@ struct ClipDeckView: View {
                 }
                 .modifier(PageMotion(depth: 0, size: size, offset: translation))
                 .opacity(reduceMotion && movement != nil ? 0.35 : 1)
-                .accessibilityAdjustableAction { direction in browse(forward: direction == .increment) }
+                .accessibilityAdjustableAction { direction in tap(direction == .increment ? .keepAndAdvance : .previous) }
                 .accessibilityAction(named: Text("later", tableName: "Clips")) {
                     move(.decide(.later), height: height)
                 }
@@ -136,9 +129,9 @@ struct ClipDeckView: View {
         .contentShape(Rectangle())
         .overlay {
             HStack(spacing: 0) {
-                tapZone(forward: false, width: width / 3)
+                tapZone(.previous, width: width / 3)
                 Spacer(minLength: 0)
-                tapZone(forward: true, width: width / 3)
+                tapZone(.keepAndAdvance, width: width / 3)
             }
         }
         .simultaneousGesture(swipe(height: height, width: width))
@@ -147,11 +140,11 @@ struct ClipDeckView: View {
         }
     }
 
-    private func tapZone(forward: Bool, width: CGFloat) -> some View {
+    private func tapZone(_ action: StoryTap, width: CGFloat) -> some View {
         Color.clear
             .frame(width: width)
             .contentShape(Rectangle())
-            .onTapGesture { browse(forward: forward) }
+            .onTapGesture { tap(action) }
             .accessibilityHidden(true)
     }
 
@@ -231,7 +224,7 @@ struct ClipDeckView: View {
             .buttonStyle(ActionButtonStyle())
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .modifier(LastPhotoUndo(previous: previous, back: taps.canGoBack ? { browse(forward: false) } : nil) {
+        .modifier(LastPhotoUndo(previous: previous, back: progress.canGoBack ? { tap(.previous) } : nil) {
             move(.undo, height: height)
         })
     }
@@ -293,8 +286,7 @@ struct ClipDeckView: View {
                     decisions.recordDecision(for: outgoing.localIdentifier, decision: value)
                     history.append(index)
                     if history.count > decisions.maxUndoCount { history.removeFirst() }
-                    reviewed.insert(index)
-                    index = taps.advance(from: index, reviewed: reviewed, count: assets.count, tapped: false)
+                    index = progress.advanceAfterDecision(at: index, count: assets.count)
                 }
             case .undo:
                 if history.isEmpty, let prior {
@@ -306,8 +298,7 @@ struct ClipDeckView: View {
                     return
                 }
                 if canUndo, decisions.undoLastDecision() != nil, let last = history.popLast() {
-                    if decisions.getDecision(for: assets[last].localIdentifier) != .kept { reviewed.remove(last) }
-                    taps.jump()
+                    progress.restore(last, to: decisions.getDecision(for: assets[last].localIdentifier))
                     index = last
                 }
             }
