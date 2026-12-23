@@ -101,7 +101,7 @@ struct RollGridView: View {
     private func measure(_ shots: [Shot], in size: CGSize) -> (cell: CGSize, columns: Int) {
         if burst != nil {
             let layout = SheetLayout(count: shots.count, aspect: SheetLayout.aspect(of: shots), in: size, gap: Self.gap)
-            if let first = layout.frames.first { return (first.size, layout.columns) }
+            if layout.cell.width > 0 { return (layout.cell, layout.columns) }
         }
         let columns = shots.count > 60 ? 4 : 3
         let side = max(1, (size.width - Self.gap * CGFloat(columns - 1)) / CGFloat(columns))

@@ -2,32 +2,17 @@ import SwiftUI
 
 /// 컷 수와 화면에 맞춰 가장 크게 보이는 칸을 고른다. 30장도 스크롤 없이 한 화면에 놓는다.
 struct SheetLayout: Equatable {
-    let frames: [CGRect]
+    private(set) var cell = CGSize.zero
     private(set) var columns = 1
 
     init(count: Int, aspect: CGFloat, in size: CGSize, gap: CGFloat = 4) {
-        guard count > 0, size.width > 0, size.height > 0 else {
-            frames = []
-            return
-        }
+        guard count > 0, size.width > 0, size.height > 0 else { return }
         let aspect = max(0.4, min(2.4, aspect))
-        var best = (width: CGFloat(0), columns: 1)
         for columns in 1...count {
             let rows = (count + columns - 1) / columns
             let width = min((size.width - gap * CGFloat(columns - 1)) / CGFloat(columns),
                             (size.height - gap * CGFloat(rows - 1)) / CGFloat(rows) * aspect)
-            if width > best.width { best = (width, columns) }
-        }
-        columns = best.columns
-        let cell = CGSize(width: best.width, height: best.width / aspect)
-        let rows = (count + best.columns - 1) / best.columns
-        let used = CGSize(width: CGFloat(best.columns) * (cell.width + gap) - gap,
-                          height: CGFloat(rows) * (cell.height + gap) - gap)
-        let origin = CGPoint(x: (size.width - used.width) / 2, y: (size.height - used.height) / 2)
-        frames = (0..<count).map { index in
-            CGRect(x: origin.x + CGFloat(index % best.columns) * (cell.width + gap),
-                   y: origin.y + CGFloat(index / best.columns) * (cell.height + gap),
-                   width: cell.width, height: cell.height)
+            if width > cell.width { (cell, self.columns) = (CGSize(width: width, height: width / aspect), columns) }
         }
     }
 
@@ -35,7 +20,6 @@ struct SheetLayout: Equatable {
         let sorted = shots.map(\.aspect).sorted()
         return sorted.isEmpty ? 0.75 : CGFloat(sorted[sorted.count / 2])
     }
-
 }
 
 /// 처음 쓸기 시작한 컷부터 손가락이 있는 컷까지. 표시된 컷에서 시작하면 지운다.

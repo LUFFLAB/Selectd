@@ -51,12 +51,11 @@ struct GestureTests {
         for count in 1...30 {
             for aspect in [0.46, 0.75, 1, 1.5] as [CGFloat] {
                 let layout = SheetLayout(count: count, aspect: aspect, in: size)
-                #expect(layout.frames.count == count)
-                #expect(layout.frames.allSatisfy { CGRect(origin: .zero, size: size).insetBy(dx: -0.5, dy: -0.5).contains($0) })
-                for (a, b) in zip(layout.frames, layout.frames.dropFirst()) {
-                    #expect(a.intersection(b).width * a.intersection(b).height < 0.5)
-                }
-                #expect(layout.frames.allSatisfy { min($0.width, $0.height) >= 44 } || aspect == 0.46)
+                // 격자가 실제로 쓰는 칸 크기와 열 수로 줄을 채웠을 때의 넓이
+                let rows = (count + layout.columns - 1) / layout.columns
+                #expect(CGFloat(layout.columns) * (layout.cell.width + 4) - 4 <= size.width + 0.5)
+                #expect(CGFloat(rows) * (layout.cell.height + 4) - 4 <= size.height + 0.5)
+                #expect(min(layout.cell.width, layout.cell.height) >= 44 || aspect == 0.46)
             }
         }
     }
