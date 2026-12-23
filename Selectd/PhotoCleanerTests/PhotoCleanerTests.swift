@@ -12,34 +12,31 @@ import Testing
 @Suite("DecisionManager", .serialized)
 @MainActor
 struct DecisionManagerTests {
-    init() {
-        UserDefaults.standard.removeObject(forKey: "photo_decisions")
-        UserDefaults.standard.removeObject(forKey: "photo_decision_metadata")
-    }
+    private let defaults = UserDefaults(suiteName: UUID().uuidString)!
 
     @Test("결정 기록 - kept 저장")
     func recordDecision_savesKeptDecision() {
-        let manager = DecisionManager()
+        let manager = DecisionManager(defaults: defaults)
         manager.recordDecision(for: "test-asset-id", decision: .kept)
         #expect(manager.getDecision(for: "test-asset-id") == .kept)
     }
 
     @Test("결정 기록 - trashed 저장")
     func recordDecision_savesTrashedDecision() {
-        let manager = DecisionManager()
+        let manager = DecisionManager(defaults: defaults)
         manager.recordDecision(for: "test-asset-id", decision: .trashed)
         #expect(manager.getDecision(for: "test-asset-id") == .trashed)
     }
 
     @Test("존재하지 않는 ID는 undecided 반환")
     func getDecision_unknownID_returnsUndecided() {
-        let manager = DecisionManager()
+        let manager = DecisionManager(defaults: defaults)
         #expect(manager.getDecision(for: "unknown-id") == .undecided)
     }
 
     @Test("undo - 마지막 결정 undecided로 복구")
     func undoLastDecision_restoresUndecided() {
-        let manager = DecisionManager()
+        let manager = DecisionManager(defaults: defaults)
         manager.recordDecision(for: "id-1", decision: .trashed)
         _ = manager.undoLastDecision()
         #expect(manager.getDecision(for: "id-1") == .undecided)
@@ -47,27 +44,27 @@ struct DecisionManagerTests {
 
     @Test("undo - 히스토리 없을 때 nil 반환")
     func undoLastDecision_emptyHistory_returnsNil() {
-        let manager = DecisionManager()
+        let manager = DecisionManager(defaults: defaults)
         let result = manager.undoLastDecision()
         #expect(result == nil)
     }
 
     @Test("canUndo - 결정 후 true")
     func canUndo_afterRecord_isTrue() {
-        let manager = DecisionManager()
+        let manager = DecisionManager(defaults: defaults)
         manager.recordDecision(for: "id-1", decision: .kept)
         #expect(manager.canUndo == true)
     }
 
     @Test("canUndo - 초기 상태 false")
     func canUndo_initial_isFalse() {
-        let manager = DecisionManager()
+        let manager = DecisionManager(defaults: defaults)
         #expect(manager.canUndo == false)
     }
 
     @Test("decisionHistory 최대 30개 유지")
     func decisionHistory_maxCount_respected() {
-        let manager = DecisionManager()
+        let manager = DecisionManager(defaults: defaults)
         for i in 0 ..< 35 {
             manager.recordDecision(for: "asset-\(i)", decision: .kept)
         }
@@ -76,7 +73,7 @@ struct DecisionManagerTests {
 
     @Test("getTrashedAssetIDs - trashed 항목만 반환")
     func getTrashedAssetIDs_returnsOnlyTrashed() {
-        let manager = DecisionManager()
+        let manager = DecisionManager(defaults: defaults)
         manager.recordDecision(for: "trash-1", decision: .trashed)
         manager.recordDecision(for: "keep-1", decision: .kept)
         let trashed = manager.getTrashedAssetIDs()
@@ -86,7 +83,7 @@ struct DecisionManagerTests {
 
     @Test("resetAllDecisions - 모든 결정 초기화")
     func resetAllDecisions_clearsAll() {
-        let manager = DecisionManager()
+        let manager = DecisionManager(defaults: defaults)
         manager.recordDecision(for: "id-1", decision: .kept)
         manager.recordDecision(for: "id-2", decision: .trashed)
         manager.resetAllDecisions()
@@ -106,7 +103,7 @@ struct HomeViewModelPrefetchTests {
         mockService.stubbedPhotos = []
 
         let manager = DecisionManager()
-        let vm = HomeViewModel(photoService: mockService, decisionManager: manager)
+        let vm = HomeViewModel(photoService: mockService, decisionManager: manager, reviewManager: ReviewRequestManager())
         await vm.loadPhotos()
 
         #expect(mockService.fetchPhotosCalled == true)
@@ -117,7 +114,7 @@ struct HomeViewModelPrefetchTests {
     func loadPhotos_callsFetchPhotos() async {
         let mockService = MockPhotoLibraryService()
         let manager = DecisionManager()
-        let vm = HomeViewModel(photoService: mockService, decisionManager: manager)
+        let vm = HomeViewModel(photoService: mockService, decisionManager: manager, reviewManager: ReviewRequestManager())
         await vm.loadPhotos()
         #expect(mockService.fetchPhotosCalled == true)
     }
@@ -126,7 +123,7 @@ struct HomeViewModelPrefetchTests {
     func loadPhotos_setsIsLoadingFalse() async {
         let mockService = MockPhotoLibraryService()
         let manager = DecisionManager()
-        let vm = HomeViewModel(photoService: mockService, decisionManager: manager)
+        let vm = HomeViewModel(photoService: mockService, decisionManager: manager, reviewManager: ReviewRequestManager())
         await vm.loadPhotos()
         #expect(vm.isLoading == false)
     }
@@ -146,6 +143,6 @@ struct PhotoLibraryServiceIntegrationTests {
 
         let service = PhotoLibraryService()
         await service.fetchPhotos(from: nil)
-        #expect(service.assets is [PHAsset])
+        #expect(service.assets.allSatisfy { $0.mediaType == .image || $0.mediaType == .video })
     }
 }

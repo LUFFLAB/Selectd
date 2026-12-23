@@ -8,36 +8,19 @@
 import SwiftUI
 
 struct SettingsView: View {
-    @Environment(DecisionManager.self) private var decisionManager
+    @Environment(\.dismiss) private var dismiss
 
-    @State private var viewModel: SettingsViewModel?
-    @State private var showOnboardingResetAlert = false
+    @State private var viewModel = SettingsViewModel()
+    @AppStorage("appearance") private var appearance = AppAppearance.system
     @AppStorage("haptic_enabled") private var hapticEnabled: Bool = true
 
     var body: some View {
         NavigationStack {
-            Group {
-                if let viewModel = viewModel {
-                    settingsList(viewModel: viewModel)
-                } else {
-                    ProgressView()
-                }
-            }
-            .navigationTitle("tab.settings")
+            settingsList(viewModel: viewModel)
+                .navigationTitle("tab.settings")
+                .toolbar { Button("common.done") { dismiss() } }
         }
-        .task {
-            if viewModel == nil {
-                viewModel = SettingsViewModel(decisionManager: decisionManager)
-            }
-        }
-        .alert("settings.resetOnboarding.title", isPresented: $showOnboardingResetAlert) {
-            Button("common.cancel", role: .cancel) {}
-            Button("settings.reset") {
-                viewModel?.resetOnboarding()
-            }
-        } message: {
-            Text("settings.resetOnboarding.message")
-        }
+        .preferredColorScheme(appearance.scheme)
     }
 
     // MARK: - Settings List
@@ -45,12 +28,12 @@ struct SettingsView: View {
     @ViewBuilder
     private func settingsList(viewModel: SettingsViewModel) -> some View {
         List {
-//            generalSection(viewModel: viewModel)
             generalSection()
             appInfoSection(viewModel: viewModel)
             feedbackSection(viewModel: viewModel)
-            tutorialSection()
         }
+        .scrollContentBackground(.hidden)
+        .background(Color.canvas)
     }
 
     // 일반 설정
@@ -58,6 +41,13 @@ struct SettingsView: View {
     @ViewBuilder
     private func generalSection() -> some View {
         Section {
+            Picker(selection: $appearance) {
+                Text("appearance.system").tag(AppAppearance.system)
+                Text("appearance.light").tag(AppAppearance.light)
+                Text("appearance.dark").tag(AppAppearance.dark)
+            } label: {
+                Label("appearance.title", systemImage: "circle.lefthalf.filled")
+            }
             Toggle(isOn: $hapticEnabled) {
                 Label("settings.hapticFeedback", systemImage: "hand.tap")
             }
@@ -66,41 +56,13 @@ struct SettingsView: View {
         }
     }
 
-    // 프리미엄 관련
-
-//
-//    @ViewBuilder
-//    private func generalSection(viewModel: SettingsViewModel) -> some View {
-//        Section {
-//            HStack {
-//                Label("되돌리기 최대 횟수", systemImage: "arrow.uturn.backward")
-//                Spacer()
-//                Text("\(viewModel.maxUndoCount)회")
-//                    .foregroundStyle(.secondary)
-//            }
-//
-//            // Premium hint
-//            HStack {
-//                Image(systemName: "crown.fill")
-//                    .foregroundStyle(.yellow)
-//                    .font(.caption)
-//                Text("프리미엄으로 업그레이드하면 최대 50회까지 되돌리기가 가능합니다")
-//                    .font(.caption)
-//                    .foregroundStyle(.secondary)
-//            }
-//            .listRowSeparator(.hidden, edges: .bottom)
-//        } header: {
-//            Text("일반")
-//        }
-//    }
-
     // 앱 정보
 
     @ViewBuilder
     private func appInfoSection(viewModel: SettingsViewModel) -> some View {
         Section {
             HStack {
-                Label("settings.appVersion", systemImage: "info.circle")
+                SelectdWordmark(size: 21).accessibilityLabel("settings.appVersion")
                 Spacer()
                 Text(viewModel.appVersion)
                     .foregroundStyle(.secondary)
@@ -135,23 +97,4 @@ struct SettingsView: View {
             Text("settings.feedback")
         }
     }
-
-    // 피드백 섹션
-    @ViewBuilder
-    private func tutorialSection() -> some View {
-        Section {
-            Button {
-                showOnboardingResetAlert = true
-            } label: {
-                Label("settings.showOnboardingAgain", systemImage: "arrow.counterclockwise")
-            }
-        } header: {
-            Text("settings.howToUse")
-        }
-    }
-}
-
-#Preview {
-    SettingsView()
-        .environment(DecisionManager())
 }
