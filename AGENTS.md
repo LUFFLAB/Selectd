@@ -28,6 +28,7 @@
 | 휴지통 숫자는 휴지통 화면에 보이는 사진 수와 같다. | [HomePicks](Selectd/Selectd/Features/Home/HomePicks.swift)의 `trashed`, [FeedTests](Selectd/PhotoCleanerTests/FeedTests.swift)의 `trashCount` |
 | 펼친 사진은 30장까지 스크롤 없이 한 화면에 들어간다. | [SheetLayout](Selectd/Selectd/Features/Feed/SheetLayout.swift), [GestureTests](Selectd/PhotoCleanerTests/GestureTests.swift), [RollTests](Selectd/PhotoCleanerTests/RollTests.swift) |
 | 원본은 휴지통에서 확인한 사진만 지운다. 하나라도 찾을 수 없으면 아무것도 지우지 않는다. | [TrashManager](Selectd/Selectd/Core/Services/TrashManager.swift), [LibraryTests](Selectd/PhotoCleanerTests/LibraryTests.swift)의 `refuseStaleDeletion` |
+| 휴지통에서 고른 사진이 하나라도 사라지면 남은 사진도, 전체도 지우지 않고 다시 고르게 한다. | [TrashPick](Selectd/Selectd/Features/Trash/TrashPick.swift)의 `update`, [GestureTests](Selectd/PhotoCleanerTests/GestureTests.swift)의 `trashPickLost` |
 | 시작 버튼, 중복 설명, 나머지를 한꺼번에 지우는 문구를 되살리지 않는다. | [문구 검사](scripts/check_ui_copy.py)가 알려진 Swift 리터럴과 한국어 번역, 폐기한 키에 파일 위치와 수정 방법을 표시한다. 처음 보는 표현과 화면 구성은 직접 검토한다. |
 | 고른 사진에는 체크만 붙이고 손으로 그린 표시를 덧그리지 않는다. | [CheckBadge](Selectd/Selectd/App/CheckBadge.swift) 하나를 격자와 휴지통이 함께 쓴다. LUFFLAB 문구 검사의 `selectd-hand-drawn-marks`가 예전 표시를 찾는다. |
 | 앨범에 추가한 일을 취소해도 원래 들어 있던 사진은 앨범에 남는다. | [AlbumAdditionTests](Selectd/PhotoCleanerTests/AlbumAdditionTests.swift) |
