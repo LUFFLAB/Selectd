@@ -1,14 +1,6 @@
 # Selectd 인수인계
 
-2026년 12월 24일 · `LUFFLAB/Selectd` · `feat/photo-organizer` · 기준 커밋 `c9a18f2`
-
-**홈과 아래 메뉴를 새로 만들어 로컬에 커밋했다.** 원격에는 푸시하지 않았다. 디자인 승인과 출시가 남아 있다.
-
-출시 전에 고칠 문제가 세 가지 있다. 코드를 읽어 찾았고 화면에서 재현하지는 않았다.
-
-- 휴지통에서 고른 사진 일부가 사진 앱에서 먼저 사라지면, 다시 고르게 하지 않고 남은 사진만 삭제 대상으로 둔다([TrashView](Selectd/Selectd/Features/Trash/TrashView.swift)의 `gather`).
-- 이어 찍은 사진이 아닌 격자에서는 아직 화면에 나오지 않은 사진도 전체 선택으로 앱 휴지통에 담긴다([RollGridView](Selectd/Selectd/Features/Grid/RollGridView.swift)의 `decide`).
-- 정리 화면 뒤에 깔린 다음 사진도 본 사진으로 기록한다([ShotImage](Selectd/Selectd/Features/Feed/ShotImage.swift)의 `markSeen`).
+출시된 앱은 이전 화면이고, 이 문서는 `feat/photo-organizer`에서 새로 만든 화면을 설명한다. 디자인 승인과 출시가 남아 있다.
 
 ## 처음 5분
 
@@ -61,11 +53,12 @@
 | 여행과 장소 | [Places](Selectd/Selectd/Core/Models/Places.swift)가 해마다 생활권을 찾고 60km 밖에서 찍은 사진을 여행으로 묶는다. [PlaceNames](Selectd/Selectd/Core/Services/PlaceNames.swift)는 묶음 가운데 좌표를 100m쯤으로 뭉개 Apple 지도에 이름을 묻는다. |
 | 정리 화면 | [FeedModel](Selectd/Selectd/Features/Feed/FeedModel.swift)이 보는 날과 사진을 정한다. 다음 자리는 `destination(after:)`에서만 계산한다. [FeedStage](Selectd/Selectd/Features/Feed/FeedStage.swift)는 손짓과 카드의 움직임, [FeedView](Selectd/Selectd/Features/Feed/FeedView.swift)는 위아래 버튼이다. |
 | 체크와 햅틱 | [CheckBadge](Selectd/Selectd/App/CheckBadge.swift), [Haptic](Selectd/Selectd/App/Haptic.swift) |
+| 본 사진과 숫자 | 앱 휴지통에는 [SeenPhotos](Selectd/Selectd/Core/Services/SeenPhotos.swift)가 내준 사진만 담긴다. 수와 단위는 [Tally](Selectd/Selectd/App/Tally.swift)가 붙인다. |
 | 하루와 이어 찍은 사진 | [Roll](Selectd/Selectd/Core/Models/Roll.swift). 촬영 시각만 쓴다. |
 | 결정 저장 | [DecisionLog](Selectd/Selectd/Core/Services/DecisionLog.swift)가 조작마다 한 줄씩 덧붙이고 [DecisionManager](Selectd/Selectd/Core/Services/DecisionManager.swift)가 읽는다. 예전 UserDefaults의 `photo_decisions`는 처음 한 번 옮기고 지우지 않는다. |
 | 사진과 영상 읽기 | [PhotoLibraryService](Selectd/Selectd/Core/Services/PhotoLibraryService.swift), [ShotImage](Selectd/Selectd/Features/Feed/ShotImage.swift), [ClipPlayback](Selectd/Selectd/Features/Clips/ClipPlayback.swift). iCloud에만 있는 사진은 한 장에 0.4초쯤 걸려 앞으로 볼 30장을 가까운 순서대로 세 장씩 받아 둔다. |
 | 격자와 달력 | [RollGridView](Selectd/Selectd/Features/Grid/RollGridView.swift), [CalendarView](Selectd/Selectd/Features/Calendar/CalendarView.swift) |
-| 원본 삭제 | [TrashView](Selectd/Selectd/Features/Trash/TrashView.swift)에서 체크한 사진만, 체크하지 않았으면 전부 되돌리거나 지운다. [TrashManager](Selectd/Selectd/Core/Services/TrashManager.swift)가 iOS 확인창을 거쳐 삭제를 요청한다. |
+| 원본 삭제 | [TrashView](Selectd/Selectd/Features/Trash/TrashView.swift)에서 체크한 사진만, 체크하지 않았으면 전부 되돌리거나 지운다. 체크한 사진이 하나라도 사라지면 다시 고를 때까지 버튼을 숨긴다. [TrashManager](Selectd/Selectd/Core/Services/TrashManager.swift)가 iOS 확인창을 거쳐 삭제를 요청한다. |
 
 ## 다음에 확인할 순서
 
@@ -76,9 +69,8 @@
 
 ## 검증 기록
 
-- `scripts/check.py`로 Swift Testing 7개 모음, 74개를 실행해 모두 통과했다.
 - iPhone SE와 17 Pro 시뮬레이터에서 홈, 비슷한 사진, 격자, 정리, 휴지통, 달력을 직접 조작했다. 17 Pro에서는 다크 모드도 봤다. 비슷한 사진은 시뮬레이터 사진을 같은 기준으로 Mac에서 묶어 넣고 봤다.
-- iPhone 16 Plus 실기기에서 숫자만 쟀다. 400장을 견주는 데 3.5초가 걸렸다. 무작위로 고른 두 장은 98%가 0.8보다 멀었고 3초 안에 찍은 두 장은 90%가 0.55보다 가까웠다. 0.7초에 한 장씩 볼 때 첫 장은 0.08초 만에, 그 뒤 24장은 기다림 없이 선명했다.
+- iPhone 16 Plus 실기기에서 숫자만 쟀다. 400장을 견주는 데 3.5초가 걸렸다. 무작위로 고른 두 장은 98%가 0.8보다 멀었고 3초 안에 찍은 두 장은 90%가 0.55보다 가까웠다. 0.7초에 한 장씩 볼 때 첫 장은 0.08초 만에, 그 뒤 24장은 기다림 없이 선명했다. 선명도는 사진 요청을 화면 수명에 묶기 전에 잰 값이다.
 - 권한을 일부만 주었다가 늘리기, 앨범 추가와 취소, 공유, 시스템 삭제 승인은 12월 23일 화면에서 확인했고 이번에 다시 하지 않았다.
 - 캡처와 조작 영상은 로컬 `.audit/deck/`에 있다. Git에는 포함되지 않는다.
 

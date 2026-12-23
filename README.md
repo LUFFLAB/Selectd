@@ -13,7 +13,7 @@ open Selectd/Selectd.xcodeproj
 python3 scripts/check.py
 ```
 
-검사 명령은 문구를 확인하고 새 iPhone 시뮬레이터에서 사진 권한과 테스트용 사진을 준비한 뒤 Swift Testing을 실행합니다. [GitHub Actions](.github/workflows/check.yml)도 같은 명령을 사용합니다. 실행 환경과 수동 확인 항목은 [작업 기준](AGENTS.md)에 있습니다.
+검사 명령은 문구와 문서를 확인하고 새 iPhone 시뮬레이터에서 사진 권한과 테스트용 사진을 준비한 뒤 Swift Testing을 실행합니다. [GitHub Actions](.github/workflows/check.yml)도 같은 명령을 사용합니다. 실행 환경과 수동 확인 항목은 [작업 기준](AGENTS.md)에 있습니다.
 
 ## 코드 찾기
 

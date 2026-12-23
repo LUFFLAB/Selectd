@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 
+import check_docs
 import check_ui_copy
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -56,6 +57,7 @@ def run_tests(device, workspace):
 def main():
     os.chdir(ROOT)
     check_ui_copy.check(check_ui_copy.APP)
+    check_docs.check(ROOT)
     with tempfile.TemporaryDirectory(prefix="selectd-tests-") as directory:
         device = output("xcrun", "simctl", "create", f"Selectd Checks {os.getpid()}",
                         "com.apple.CoreSimulator.SimDeviceType.iPhone-16")

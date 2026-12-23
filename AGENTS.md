@@ -5,7 +5,7 @@
 ## 작업과 검증
 
 - 저장소 루트에서 `open Selectd/Selectd.xcodeproj`를 실행한다. 공유 스킴은 **PhotoCleaner**, 앱 표시는 **Selectd**, 테스트 타깃은 **PhotoCleanerTests**다.
-- 로컬과 [CI](.github/workflows/check.yml)에서 `python3 scripts/check.py`를 사용한다. Python 3, Xcode, iPhone 16을 지원하는 iOS 시뮬레이터 런타임이 필요하다. 임시 기기에 사진을 추가하고 권한을 부여한다. 문구 검사만 실행하려면 `python3 scripts/check_ui_copy.py`를 사용한다.
+- 로컬과 [CI](.github/workflows/check.yml)에서 `python3 scripts/check.py`를 사용한다. Python 3, Xcode, iPhone 16을 지원하는 iOS 시뮬레이터 런타임이 필요하다. 임시 기기에 사진을 추가하고 권한을 부여한다. 문구와 문서만 빠르게 보려면 `python3 scripts/check_ui_copy.py`와 `python3 scripts/check_docs.py`를 사용한다.
 - SwiftUI 화면과 모델을 `Selectd/Selectd/Features`의 해당 기능 옆에 둔다. 공통 모델과 PhotoKit 서비스는 `Core`, 사용자 문구는 `Resources`의 문자열 카탈로그에서 관리한다. 기존 Swift 들여쓰기 4칸과 `@Observable`, `@MainActor` 사용 방식을 따른다.
 - UI를 바꾸면 테스트 보관함에서 [첫 사용 경로](HANDOFF.md#처음-5분)를 직접 확인한다. 화면 녹화와 테스트에서 확인하지 못한 범위를 함께 기록한다. 자동 검사는 처음 쓰는 사람이 동작을 발견하는지 판정할 수 없다.
 - 앱과 배포 변경을 구분한다. [배포 워크플로](.github/workflows/deploy.yml)는 심사 제출과 자동 출시를 포함한다. 검증 명령은 배포 워크플로를 호출하지 않는다.
@@ -30,8 +30,11 @@
 | 펼친 사진은 30장까지 스크롤 없이 한 화면에 들어간다. | [SheetLayout](Selectd/Selectd/Features/Feed/SheetLayout.swift), [GestureTests](Selectd/PhotoCleanerTests/GestureTests.swift), [RollTests](Selectd/PhotoCleanerTests/RollTests.swift) |
 | 원본은 휴지통에서 확인한 사진만 지운다. 하나라도 찾을 수 없으면 아무것도 지우지 않는다. | [TrashManager](Selectd/Selectd/Core/Services/TrashManager.swift), [LibraryTests](Selectd/PhotoCleanerTests/LibraryTests.swift)의 `refuseStaleDeletion` |
 | 휴지통에서 고른 사진이 하나라도 사라지면 남은 사진도, 전체도 지우지 않고 다시 고르게 한다. | [TrashPick](Selectd/Selectd/Features/Trash/TrashPick.swift)의 `update`, [GestureTests](Selectd/PhotoCleanerTests/GestureTests.swift)의 `trashPickLost` |
-| 시작 버튼, 중복 설명, 나머지를 한꺼번에 지우는 문구를 되살리지 않는다. | [문구 검사](scripts/check_ui_copy.py)가 알려진 Swift 리터럴과 한국어 번역, 폐기한 키에 파일 위치와 수정 방법을 표시한다. 처음 보는 표현과 화면 구성은 직접 검토한다. |
-| 고른 사진에는 체크만 붙이고 손으로 그린 표시를 덧그리지 않는다. | [CheckBadge](Selectd/Selectd/App/CheckBadge.swift) 하나를 격자와 휴지통이 함께 쓴다. LUFFLAB 문구 검사의 `selectd-hand-drawn-marks`가 예전 표시를 찾는다. |
+| 시작 버튼, 중복 설명, 나머지를 한꺼번에 지우는 문구를 되살리지 않는다. | [문구 검사](scripts/check_ui_copy.py)가 파일 위치와 수정 방법을 표시한다. 처음 보는 표현과 화면 구성은 직접 검토한다. |
+| 사용자가 거절한 문구와 화면 구성은 다시 넣지 않는다. | LUFFLAB 작업 공간의 `docs/rejected-copy.json`이 원본이고 [사본](scripts/rejected_copy.json)을 CI에서도 검사한다. 거절당하면 원본에 `selectd-` 규칙을 더하고 `python3 scripts/check_ui_copy.py --sync`를 실행한다. 원본과 사본이 다르면 검사가 실패한다. |
+| 수와 단위, 원본 삭제, 사진 요청은 정해 둔 파일에서만 한다. | [문구 검사](scripts/check_ui_copy.py)의 `OWNERS` |
+| 문서는 지금 있는 파일, 함수, 테스트만 가리키고 커밋 상태와 테스트 수를 적지 않는다. | [문서 검사](scripts/check_docs.py) |
+| 고른 사진에는 체크만 붙이고 손으로 그린 표시를 덧그리지 않는다. | [CheckBadge](Selectd/Selectd/App/CheckBadge.swift) 하나를 격자와 휴지통이 함께 쓴다. 거절 목록의 `selectd-hand-drawn-marks`가 예전 표시를 찾는다. |
 | 앨범에 추가한 일을 취소해도 원래 들어 있던 사진은 앨범에 남는다. | [AlbumAdditionTests](Selectd/PhotoCleanerTests/AlbumAdditionTests.swift) |
 | 권한이 없어 생략된 테스트를 구분한다. | [검사 명령](scripts/check.py)의 `require_full_run`이 xcresult의 통과·실패·생략 수를 확인한다. |
 
