@@ -67,7 +67,7 @@ struct TrashView: View {
         HStack(spacing: 10) {
             Button {
                 // 저장하지 못했다면 고른 사진을 그대로 둔다.
-                guard withAnimation(.snappy, { decisions.set(nil, for: targets) }) else { return }
+                guard withAnimation(.snappy, { decisions.restore(targets) }) else { return }
                 checked = []
                 Haptic.undo.play()
             } label: {

@@ -80,6 +80,24 @@ struct LibraryTests {
         #expect(photos.cached(id, .full)?.exact == true)
     }
 
+    @Test("앞 사진 뒤에 미리 그려 둔 사진은 앞으로 나오기 전까지 버릴 수 없다", .enabled(if: hasAccess))
+    func hiddenPhotoIsNotSeen() async throws {
+        let photos = PhotoLibraryService()
+        await photos.load()
+        let id = try #require(photos.assets.values.first { $0.mediaType == .image }?.localIdentifier)
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        let host = UIHostingController(rootView: ShotImage(id: id, size: .cell, isShown: false).environment(photos))
+        window.rootViewController = host
+        window.isHidden = false
+        for _ in 0..<40 where photos.cached(id, .cell)?.exact != true { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(photos.cached(id, .cell)?.exact == true)
+        #expect(photos.seen.photo(id) == nil)
+        host.rootView = ShotImage(id: id, size: .cell, isShown: true).environment(photos)
+        for _ in 0..<40 where photos.seen.photo(id) == nil { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(photos.seen.photo(id) != nil)
+    }
+
     @Test("확인한 사진 가운데 하나라도 없으면 아무것도 지우지 않는다", .enabled(if: hasAccess))
     func refuseStaleDeletion() async {
         let service = PhotoLibraryService()

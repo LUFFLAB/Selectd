@@ -5,11 +5,14 @@ struct ShotImage: View {
     let id: String
     let size: PhotoLibraryService.ImageSize
     var fill = false
+    /// 앞 사진 뒤에 미리 그려 둘 때는 false. 가려진 사진은 본 것으로 치지 않는다.
+    var isShown = true
     @Environment(PhotoLibraryService.self) private var photos
     @State private var loaded: (key: Key, image: UIImage)?
     /// 원하는 크기를 받기 전에 보여 주는 작은 사진
     @State private var rough: (key: Key, image: UIImage)?
     @State private var missing = false
+    @State private var view = UUID()
 
     /// 사진 앱에서 편집하면 달라져, 편집 전 사진을 보고 정하지 않게 한다.
     private struct Key: Equatable {
@@ -21,12 +24,13 @@ struct ShotImage: View {
     var body: some View {
         let asset = photos.assets[id]
         let key = Key(id: id, edited: asset?.modificationDate, exists: asset != nil)
+        let cached = photos.cached(id, size)
+        let sharp = loaded.flatMap { $0.key == key ? $0.image : nil } ?? cached.flatMap { $0.exact ? $0.image : nil }
+        let soft = rough.flatMap { $0.key == key ? $0.image : nil } ?? cached?.image
+        let hasPicture = key.exists && (sharp != nil || soft != nil)
         Color.clear
             .overlay {
-                let cached = photos.cached(id, size)
-                let sharp = loaded.flatMap { $0.key == key ? $0.image : nil } ?? cached.flatMap { $0.exact ? $0.image : nil }
-                let soft = rough.flatMap { $0.key == key ? $0.image : nil } ?? cached?.image
-                if key.exists, sharp != nil || soft != nil {
+                if hasPicture {
                     // 늦게 받은 사진은 흐린 사진 위에서 서서히 선명해진다. 갑자기 바뀌면 어지럽다.
                     ZStack {
                         if let soft { picture(soft).interpolation(.high).modifier(Fill(fill: fill)) }
@@ -42,7 +46,21 @@ struct ShotImage: View {
             .clipped()
             // 화면에서 사라지면 멈추고 돌아오면 다시 시작하는 일을 SwiftUI에 맡긴다. 요청을 따로 들고 있지 않는다.
             .task(id: key) { await load(key) }
+            .onAppear { report(hasPicture) }
+            .onChange(of: Look(id: id, isShown: isShown, hasPicture: hasPicture)) { _, look in report(look.hasPicture) }
+            .onDisappear { photos.seen.leave(view) }
             .accessibilityHidden(true)
+    }
+
+    private struct Look: Equatable {
+        let id: String
+        let isShown: Bool
+        let hasPicture: Bool
+    }
+
+    /// 알아보기 어려운 작은 그림과 가려진 그림은 알리지 않는다.
+    private func report(_ hasPicture: Bool) {
+        if isShown, size != .strip { photos.seen.show(id, in: view, hasPicture: hasPicture) }
     }
 
     private func picture(_ image: UIImage) -> Image { Image(uiImage: image).resizable() }
@@ -60,11 +78,9 @@ struct ShotImage: View {
         while key.exists, !Task.isCancelled {
             if let cached = photos.cached(id, size), cached.exact {
                 loaded = (key, cached.image)
-                photos.markSeen(id, size)
                 return
             }
             for await (image, final) in photos.images(id, size) {
-                photos.markSeen(id, size)
                 guard final else {
                     rough = (key, image)
                     continue

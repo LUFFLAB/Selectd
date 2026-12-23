@@ -19,6 +19,14 @@ final class Sandbox {
     }
 }
 
+/// 테스트에서 이미 본 것으로 치는 사진
+@MainActor
+func reviewed(_ ids: [String]) -> [ReviewedPhoto] {
+    let seen = SeenPhotos()
+    for id in ids { seen.show(id, in: UUID(), hasPicture: true) }
+    return seen.photos(picked: ids)
+}
+
 @Suite("결정 저장")
 @MainActor
 struct DecisionTests {
@@ -26,8 +34,8 @@ struct DecisionTests {
     func relaunch() {
         let box = Sandbox()
         let first = box.open()
-        first.set(.kept, for: ["a"])
-        first.set((0..<27).map { Mark(id: "cut\($0)", decision: .trashed) })
+        first.keep(["a"])
+        first.trash(reviewed((0..<27).map { "cut\($0)" }))
         let second = box.open()
         #expect(second.decision(for: "a") == .kept)
         #expect(second.trashedIDs.count == 27)
@@ -45,10 +53,10 @@ struct DecisionTests {
     func mixedUndo() {
         let box = Sandbox()
         let manager = box.open()
-        manager.set(.kept, for: ["was-kept"])
-        manager.set(.trashed, for: ["was-trashed"])
-        manager.set([Mark(id: "was-kept", decision: .trashed), Mark(id: "was-trashed", decision: .kept), Mark(id: "new", decision: .kept)])
-        #expect(manager.trashedIDs == ["was-kept"])
+        manager.keep(["was-kept"])
+        manager.trash(reviewed(["was-trashed"]))
+        manager.trash(reviewed(["was-kept", "was-trashed", "new"]))
+        #expect(manager.trashedIDs == ["was-kept", "was-trashed", "new"])
         manager.undo()
         #expect(manager.decisions == ["was-kept": .kept, "was-trashed": .trashed])
         #expect(manager.trashedIDs == ["was-trashed"])
@@ -59,9 +67,9 @@ struct DecisionTests {
     func unchanged() {
         let box = Sandbox()
         let manager = box.open()
-        manager.set(.kept, for: ["a"])
-        manager.set(.kept, for: ["a"])
-        manager.set(nil, for: ["never"])
+        manager.keep(["a"])
+        manager.keep(["a"])
+        manager.restore(["never"])
         #expect(manager.state.history.count == 1)
     }
 
@@ -75,7 +83,7 @@ struct DecisionTests {
         #expect(manager.decisions == ["kept/L0/001": .kept, "trashed/L0/001": .trashed])
         #expect(manager.lastChange == nil)
         #expect(box.defaults.data(forKey: DecisionManager.legacyKey) == data)
-        manager.set(nil, for: ["trashed/L0/001"])
+        manager.restore(["trashed/L0/001"])
         #expect(box.open().decisions == ["kept/L0/001": .kept])
     }
 
@@ -85,7 +93,7 @@ struct DecisionTests {
         box.defaults.set(Data("깨진 값".utf8), forKey: DecisionManager.legacyKey)
         let manager = box.open()
         #expect(manager.failure != nil)
-        manager.set(.kept, for: ["a"])
+        manager.keep(["a"])
         let again = box.open()
         #expect(again.failure == nil)
         #expect(again.decisions == ["a": .kept])
@@ -95,14 +103,14 @@ struct DecisionTests {
     @Test("쓰다가 끊긴 마지막 줄은 버리고 그 뒤 기록과 섞지 않는다")
     func tornWrite() throws {
         let box = Sandbox()
-        box.open().set(.kept, for: ["a"])
+        box.open().keep(["a"])
         let handle = try FileHandle(forWritingTo: box.url)
         try handle.seekToEnd()
         try handle.write(contentsOf: Data("t\thalf".utf8))
         try handle.close()
         let manager = box.open()
         #expect(manager.decisions == ["a": .kept])
-        manager.set(.trashed, for: ["b"])
+        manager.trash(reviewed(["b"]))
         #expect(box.open().decisions == ["a": .kept, "b": .trashed])
     }
 
@@ -110,7 +118,7 @@ struct DecisionTests {
     func forget() {
         let box = Sandbox()
         let manager = box.open()
-        manager.set(.trashed, for: ["gone", "stay"])
+        manager.trash(reviewed(["gone", "stay"]))
         manager.forget(["gone"])
         #expect(manager.decisions == ["stay": .trashed])
         #expect(box.open().undo()?.ids == ["stay"])
@@ -142,13 +150,13 @@ struct DecisionTests {
     func failedCompaction() throws {
         let box = Sandbox()
         let first = box.open()
-        for step in 0..<(DecisionLog.compactAfter + 10) { first.set(step % 2 == 0 ? .kept : .trashed, for: ["a\(step % 5)"]) }
+        for step in 0..<(DecisionLog.compactAfter + 10) { step % 2 == 0 ? first.keep(["a\(step % 5)"]) : first.trash(reviewed(["a\(step % 5)"])) }
         let folder = box.url.deletingLastPathComponent().path
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder)
         let second = box.open()
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder)
         #expect(second.decisions == first.decisions)
-        #expect(second.set(.kept, for: ["b"]))
+        #expect(second.keep(["b"]))
         #expect(box.open().decisions["b"] == .kept)
     }
 
@@ -160,7 +168,7 @@ struct DecisionTests {
         let manager = box.open()
         #expect(manager.decisions.count == 50_000)
         let spent = ContinuousClock().measure {
-            for index in 0..<200 { manager.set(index % 5 == 0 ? .trashed : .kept, for: ["new\(index)"]) }
+            for index in 0..<200 { index % 5 == 0 ? manager.trash(reviewed(["new\(index)"])) : manager.keep(["new\(index)"]) }
         }
         #expect(spent < .seconds(1))
         let reopening = ContinuousClock().measure { #expect(box.open().decisions.count == 50_200) }

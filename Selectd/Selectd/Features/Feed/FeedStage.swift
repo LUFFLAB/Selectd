@@ -4,6 +4,8 @@ import SwiftUI
 private struct CardView: View {
     let shot: Shot
     let size: CGSize
+    /// 앞 사진 뒤에 깔려 있으면 false
+    let isShown: Bool
     var live = false
     var held = false
     var muted = Binding.constant(true)
@@ -14,7 +16,7 @@ private struct CardView: View {
             if shot.kind == .video, live {
                 ClipStage(shot: shot, stage: size, held: held, muted: muted).transition(.identity)
             } else {
-                ShotImage(id: shot.id, size: .full)
+                ShotImage(id: shot.id, size: .full, isShown: isShown)
                     .frame(width: rect.width, height: rect.height)
                     .position(x: rect.midX, y: rect.midY)
                     .transition(.identity)
@@ -43,7 +45,7 @@ private struct FlightView: View {
 
     var body: some View {
         let place = away ? flight.to : flight.from
-        CardView(shot: flight.shot, size: size)
+        CardView(shot: flight.shot, size: size, isShown: true)
             .rotationEffect(SwipeMotion.tilt(place.width, anchor: flight.anchor, in: size), anchor: flight.anchor)
             .offset(place)
             .allowsHitTesting(false)
@@ -132,7 +134,7 @@ struct FeedStage: View {
         let lift = min(1, abs(drag.width) / (size.width * 0.5))
         return ForEach(shots) { shot in
             let top = shot == current
-            CardView(shot: shot, size: size, live: top && active, held: held, muted: $muted)
+            CardView(shot: shot, size: size, isShown: top, live: top && active, held: held, muted: $muted)
                 .scaleEffect(top ? zoom : 0.9 + 0.05 * lift, anchor: top ? zoomAnchor : .center)
                 .opacity(top ? 1 : min(1, lift * 2.4))
                 .rotationEffect(top ? SwipeMotion.tilt(drag.width, anchor: anchor, in: size) : .zero, anchor: anchor)
@@ -245,8 +247,7 @@ struct FeedStage: View {
 
     /// 버리면 왼쪽, 남기면 오른쪽으로 나간다. 저장하지 못하면 제자리로 돌아온다.
     private func send(_ decision: PhotoDecision, velocity: CGSize = .zero, in size: CGSize) {
-        // 아직 받지 못해 보이지 않는 사진은 버리지 않는다.
-        guard let shot = model.current, decision == .kept || photos.seen.contains(shot.id) else {
+        guard let shot = model.current else {
             settle(velocity)
             return
         }
@@ -301,7 +302,7 @@ struct FeedStage: View {
         try? await Task.sleep(for: .milliseconds(700))
         for x in [-80, 80, 0] as [CGFloat] {
             if Task.isCancelled { settle(.zero) }
-            guard !Task.isCancelled, touch == .idle, let shot = model.current, photos.seen.contains(shot.id) else { return }
+            guard !Task.isCancelled, touch == .idle, let shot = model.current, photos.seen.photo(shot.id) != nil else { return }
             UserDefaults.standard.set(true, forKey: key)
             showsEdge = true
             withAnimation(.spring(duration: 0.55, bounce: 0.2)) { drag = CGSize(width: x, height: 0) }

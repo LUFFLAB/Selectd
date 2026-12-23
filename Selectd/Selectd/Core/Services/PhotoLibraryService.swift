@@ -22,8 +22,7 @@ final class PhotoLibraryService: NSObject, PHPhotoLibraryChangeObserver {
     @ObservationIgnored private let imageManager: PHCachingImageManager
     @ObservationIgnored private let small = PhotoLibraryService.cache(megabytes: 48)
     @ObservationIgnored private let large = PhotoLibraryService.cache(megabytes: 120)
-    /// 흐린 미리보기라도 알아볼 크기로 화면에 나온 사진
-    @ObservationIgnored private(set) var seen: Set<String> = []
+    @ObservationIgnored let seen = SeenPhotos()
     @ObservationIgnored private var warming: [String: PHImageRequestID] = [:]
     /// iCloud에서 기기로 받아 둔 사진
     @ObservationIgnored private var fetched: Set<String> = []
@@ -54,7 +53,7 @@ final class PhotoLibraryService: NSObject, PHPhotoLibraryChangeObserver {
         let (found, index, sizes, stale) = await Self.library(replacing: assets, survey: survey)
         guard !Task.isCancelled else { return }
         for id in stale {
-            seen.remove(id)
+            seen.forget(id)
             fetched.remove(id)
             for size in [ImageSize.strip, .cell, .full] { cache(size).removeObject(forKey: Self.key(id, size)) }
         }
@@ -152,10 +151,6 @@ final class PhotoLibraryService: NSObject, PHPhotoLibraryChangeObserver {
                 failed ? completion(nil, true) : completion(image, !degraded)
             }
         }
-    }
-
-    func markSeen(_ id: String, _ size: ImageSize) {
-        if size != .strip { seen.insert(id) }
     }
 
     private func cancel(_ request: PHImageRequestID) { imageManager.cancelImageRequest(request) }

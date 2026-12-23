@@ -145,13 +145,14 @@ struct RollGridView: View {
     }
 
     private func decide(_ decision: PhotoDecision) {
-        // 펼친 컷 가운데 아직 받지 못해 보이지 않는 사진은 버리지 않는다.
-        let ids = shots.map(\.id).filter { selection.contains($0) && (burst == nil || decision == .kept || photos.seen.contains($0)) }
         let before = model.decisions.revision
-        guard withAnimation(.snappy(duration: 0.3), { model.decide(ids, decision) }) else { return }
+        let done = withAnimation(.snappy(duration: 0.3)) { model.decide(shots.map(\.id).filter(selection.contains), decision) }
+        guard !done.isEmpty else { return }
         decided = model.decisions.revision == before ? nil : model.decisions.revision
         (decision == .trashed ? Haptic.drop : .check).play()
-        finish()
+        // 빈칸으로 보여 버리지 못한 사진은 고른 채로 남긴다.
+        selection.subtract(done)
+        if selection.isEmpty { finish() }
     }
 
     private func finish() {

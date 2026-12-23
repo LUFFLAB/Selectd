@@ -42,8 +42,8 @@ struct MainView: View {
         var radius: CGFloat
     }
 
-    init(decisions: DecisionManager) {
-        _model = State(initialValue: FeedModel(decisions: decisions))
+    init(decisions: DecisionManager, seen: SeenPhotos) {
+        _model = State(initialValue: FeedModel(decisions: decisions, seen: seen))
     }
 
     var body: some View {

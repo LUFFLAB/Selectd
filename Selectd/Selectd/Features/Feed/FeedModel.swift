@@ -14,6 +14,7 @@ final class FeedModel {
     private static let pausedKey = "feed_paused"
 
     let decisions: DecisionManager
+    private let seen: SeenPhotos
     private(set) var index = RollIndex()
     private(set) var rollID: String?
     private(set) var shotID: String?
@@ -30,8 +31,9 @@ final class FeedModel {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let today: () -> Date
 
-    init(decisions: DecisionManager, defaults: UserDefaults = .standard, today: @escaping () -> Date = { .now }) {
+    init(decisions: DecisionManager, seen: SeenPhotos, defaults: UserDefaults = .standard, today: @escaping () -> Date = { .now }) {
         self.decisions = decisions
+        self.seen = seen
         self.defaults = defaults
         self.today = today
         isPaused = defaults.object(forKey: Self.pausedKey) as? Bool ?? (defaults.string(forKey: Self.rollKey) != nil)
@@ -284,29 +286,39 @@ final class FeedModel {
     @discardableResult
     func pass() -> Bool {
         guard let current else { return false }
-        return decide(current, isPending(current) ? .kept : decisions.decision(for: current.id))
+        return leave(current) { decisions.keep([current.id]) }
     }
 
+    /// 아직 받지 못해 보이지 않는 사진은 버리지 않고 그 자리에 머문다.
     @discardableResult
     func trash() -> Bool {
-        guard let current else { return false }
-        return decide(current, .trashed)
+        guard let current, let photo = seen.photo(current.id) else { return false }
+        return leave(current) { decisions.trash([photo]) }
     }
 
-    private func decide(_ shot: Shot, _ decision: PhotoDecision?) -> Bool {
+    private func leave(_ shot: Shot, saving save: () -> Bool) -> Bool {
         let next = destination(after: shot)
-        guard decisions.set(decision, for: [shot.id]) else { return false }
+        guard save() else { return false }
         if let next { go(to: next.roll, next.shot) } else { finish() }
         return true
     }
 
-    /// 격자에서 고른 여러 장. 보던 사진도 정했으면 남은 사진으로 옮긴다.
+    /// 격자에서 고른 여러 장. 보던 사진도 정했으면 남은 사진으로 옮긴다. 실제로 정한 사진만 돌려준다.
     @discardableResult
-    func decide(_ ids: [String], _ decision: PhotoDecision) -> Bool {
+    func decide(_ ids: [String], _ decision: PhotoDecision) -> [String] {
         let before = decisions.revision
-        guard decisions.set(decision, for: ids) else { return false }
+        let done: [String]
+        switch decision {
+        case .kept:
+            guard decisions.keep(ids) else { return [] }
+            done = ids
+        case .trashed:
+            let photos = seen.photos(picked: ids)
+            guard decisions.trash(photos) else { return [] }
+            done = photos.map(\.id)
+        }
         if decisions.revision != before, current.map(isPending) != true { settle() }
-        return true
+        return done
     }
 
     @discardableResult

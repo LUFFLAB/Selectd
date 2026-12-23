@@ -105,11 +105,10 @@ struct LookAlikesView: View {
     }
 
     private func decide(_ decision: PhotoDecision, _ ids: [String]) {
-        // 아직 받지 못해 보이지 않는 사진은 버리지 않는다.
-        let ids = ids.filter { decision == .kept || photos.seen.contains($0) }
-        guard !ids.isEmpty, model.decide(ids, decision) else { return }
+        let done = model.decide(ids, decision)
+        guard !done.isEmpty else { return }
         decided = model.decisions.revision
-        selection.subtract(ids)
+        selection.subtract(done)
         (decision == .trashed ? Haptic.drop : .check).play()
     }
 }

@@ -6,9 +6,11 @@ import Testing
 @MainActor
 struct FeedTests {
     private let box = Sandbox()
+    private let seen = SeenPhotos()
 
     private func feed(_ index: RollIndex, today: Date = noon) -> FeedModel {
-        let model = FeedModel(decisions: box.open(), defaults: box.defaults, today: { today })
+        for id in index.days.flatMap({ index.rolls[$0]!.shots.map(\.id) }) { seen.show(id, in: UUID(), hasPicture: true) }
+        let model = FeedModel(decisions: box.open(), seen: seen, defaults: box.defaults, today: { today })
         model.update(index)
         return model
     }
@@ -158,7 +160,7 @@ struct FeedTests {
     func previewIsRemembered() {
         let shots = (0..<30_000).map { shot("s\($0)", -Double($0) * 1_400) }
         let model = feed(RollIndex(shots))
-        model.decisions.set(.kept, for: shots.dropLast().map(\.id))
+        model.decisions.keep(shots.dropLast().map(\.id))
         model.open(model.index.days.last!, shot: "s29999")
         _ = (model.upcoming, model.upNext)
         let spent = ContinuousClock().measure { for _ in 0..<100 { _ = (model.upcoming, model.upNext) } }
@@ -234,7 +236,7 @@ struct FeedTests {
         box.defaults.set("2026-12-20", forKey: "feed_roll")
         let old = singles(2, prefix: "old", from: -5 * day)
         let model = feed(RollIndex(singles(1) + old))
-        model.decisions.set(.kept, for: ["old0", "old1"])
+        model.decisions.keep(["old0", "old1"])
         model.update(RollIndex(old))
         #expect(model.roll != nil)
         #expect(model.isFinished)
@@ -244,7 +246,7 @@ struct FeedTests {
     func undoRestore() {
         let model = feed(RollIndex(singles(4)))
         model.trash()
-        model.decisions.set(nil, for: ["s0"])
+        model.decisions.restore(["s0"])
         model.undo()
         #expect(model.decisions.trashedIDs == ["s0"])
         #expect(model.current?.id == "s1")
@@ -402,7 +404,7 @@ struct FeedTests {
     @Test("이미 사진 앱에서 지워진 사진은 휴지통 숫자에 세지 않는다")
     func trashCount() {
         let model = feed(RollIndex(singles(3)))
-        model.decisions.set(.trashed, for: ["s0", "s1", "gone0", "gone1"])
+        model.decisions.trash(reviewed(["s0", "s1", "gone0", "gone1"]))
         #expect(HomePicks.trashed(model.decisions, in: ["s0": 0, "s1": 0, "s2": 0]) == 2)
         #expect(model.decisions.trashedIDs.count == 4)
     }
@@ -418,7 +420,39 @@ struct FeedTests {
     func pendingLookAlikes() {
         let model = feed(RollIndex(singles(5)))
         let groups = [LookAlikes(ids: ["s0", "s1", "s2"]), LookAlikes(ids: ["s3", "s4"]), LookAlikes(ids: ["gone", "s0"])]
-        model.decisions.set(.kept, for: ["s0", "s3"])
+        model.decisions.keep(["s0", "s3"])
         #expect(HomePicks.pending(groups, model: model, index: model.index).map { $0.map(\.id) } == [["s1", "s2"]])
+    }
+
+    @Test("그림이 뜨지 않았거나 뒤에 가려진 사진은 버려지지 않고 그 자리에 머문다")
+    func unseenPhotosStay() {
+        let shots = singles(3)
+        let seen = SeenPhotos()
+        let model = FeedModel(decisions: box.open(), seen: seen, defaults: box.defaults, today: { noon })
+        model.update(RollIndex(shots))
+        #expect(!model.trash())
+        #expect(model.current?.id == "s0")
+        seen.show("s0", in: UUID(), hasPicture: false)
+        #expect(!model.trash())
+        seen.show("s0", in: UUID(), hasPicture: true)
+        #expect(model.trash())
+        #expect(!model.trash())
+        #expect(model.decisions.trashedIDs == ["s0"])
+        seen.forget("s0")
+        #expect(seen.photo("s0") == nil)
+    }
+
+    @Test("전체 선택에서 빈칸으로 보이는 사진만 빠지고, 화면 아래에 있는 사진은 함께 버려진다")
+    func blankPhotosStaySelected() {
+        let seen = SeenPhotos()
+        let model = FeedModel(decisions: box.open(), seen: seen, defaults: box.defaults, today: { noon })
+        model.update(RollIndex(singles(4)))
+        let blank = UUID()
+        seen.show("s0", in: UUID(), hasPicture: true)
+        seen.show("s1", in: blank, hasPicture: false)
+        #expect(model.decide(["s0", "s1", "s2", "s3"], .trashed) == ["s0", "s2", "s3"])
+        #expect(model.decisions.decision(for: "s1") == nil)
+        seen.show("s1", in: blank, hasPicture: true)
+        #expect(model.decide(["s1"], .trashed) == ["s1"])
     }
 }
