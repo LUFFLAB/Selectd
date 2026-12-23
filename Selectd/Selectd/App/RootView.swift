@@ -2,12 +2,13 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(PermissionManager.self) private var permission
+    @Environment(DecisionManager.self) private var decisions
     @Environment(\.scenePhase) private var scene
 
     var body: some View {
         Group {
             if permission.hasPhotoAccess {
-                MainTabView()
+                MainView(decisions: decisions)
             } else {
                 PermissionRequestView()
             }

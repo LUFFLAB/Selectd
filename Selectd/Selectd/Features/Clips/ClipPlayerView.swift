@@ -2,74 +2,29 @@ import AVFoundation
 import Photos
 import SwiftUI
 
-struct ClipPlayerView: View {
-    let asset: PHAsset
-    var suspended = false
-    @State private var playback = ClipPlayback()
-
-    var body: some View {
-        ClipStage(asset: asset, playback: playback, suspended: suspended)
-            .background { ClipBackdrop(asset: asset) }
-            .overlay(alignment: .bottom) {
-                HStack(spacing: 12) {
-                    ClipTimeline(playback: playback)
-                    ClipSoundButton(playback: playback)
-                }
-                .padding(.horizontal, 16)
-            }
-            .environment(\.colorScheme, .dark)
-    }
-}
-
-struct ClipBackdrop: View {
-    let asset: PHAsset
-
-    var body: some View {
-        Color.black
-            .overlay {
-                LibraryImage(asset: asset, pixels: 180)
-                    .scaleEffect(1.18)
-                    .blur(radius: 40)
-                    .opacity(0.56)
-            }
-            .clipped()
-            .allowsHitTesting(false)
-    }
-}
-
-struct ClipPoster: View {
-    let asset: PHAsset
-    let fill: Bool
-    var pixels: CGFloat = 1000
-
-    var body: some View {
-        if fill {
-            LibraryImage(asset: asset, pixels: pixels)
-        } else {
-            ClipBackdrop(asset: asset)
-                .overlay { LibraryImage(asset: asset, pixels: pixels, fit: true) }
-        }
-    }
-}
-
 struct ClipStage: View {
-    let asset: PHAsset
-    let playback: ClipPlayback
-    var suspended = false
-    var fill = false
+    let shot: Shot
+    /// 화면 전체 크기. 재생 막대는 영상 모양과 상관없이 같은 자리에 둔다.
+    let stage: CGSize
+    let held: Bool
+    @Binding var muted: Bool
+    /// 영상마다 따로 갖는다. 함께 쓰면 사라지는 영상이 새 영상을 멈춘다.
+    @State private var playback = ClipPlayback()
+    @Environment(PhotoLibraryService.self) private var photos
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
+        let rect = shot.rect(in: stage)
         ZStack {
-            if !playback.isReady {
-                ClipPoster(asset: asset, fill: fill)
-                    .id(asset.localIdentifier)
+            ZStack {
+                ShotImage(id: shot.id, size: .full)
+                if let player = playback.player {
+                    ClipLayer(player: player)
+                        .opacity(playback.isReady ? 1 : 0)
+                }
             }
-            if let player = playback.player {
-                ClipLayer(player: player, fill: fill)
-                    .opacity(playback.isReady ? 1 : 0)
-            }
-            if playback.failed {
+            .frame(width: rect.width, height: rect.height)
+            if playback.failed, let asset = photos.assets[shot.id] {
                 Button { playback.retry(asset) } label: {
                     Label {
                         Text("retry", tableName: "Clips")
@@ -78,42 +33,29 @@ struct ClipStage: View {
                     }
                 }
                 .buttonStyle(.glass)
-            } else if playback.isReady {
-                Button { playback.togglePlayback() } label: {
-                    Color.clear.overlay {
-                        if !playback.wantsPlay {
-                            Image(systemName: "play.fill")
-                                .font(.title)
-                                .foregroundStyle(.white)
-                                .frame(width: 70, height: 70)
-                                .glassEffect(.regular.interactive(), in: Circle())
-                        }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Text(playback.wantsPlay ? "pause" : "play", tableName: "Clips"))
-                .accessibilityValue(asset.displayDate)
-            } else {
-                ProgressView().tint(.white)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipped()
-        .onChange(of: scenePhase == .active && !suspended, initial: true) { _, active in
+        .frame(width: stage.width, height: stage.height)
+        .overlay(alignment: .bottom) {
+            HStack(spacing: 6) {
+                ClipTimeline(playback: playback)
+                ClipSoundButton(muted: $muted)
+            }
+            .padding(.horizontal, 16)
+        }
+        .onChange(of: scenePhase == .active, initial: true) { _, active in
+            guard let asset = photos.assets[shot.id] else { return }
+            playback.isMuted = muted
             playback.setActive(active, asset: asset)
         }
-        .onChange(of: asset.localIdentifier) {
-            playback.stop()
-            playback.setActive(scenePhase == .active && !suspended, asset: asset)
-        }
+        .onChange(of: held) { _, held in playback.setScrubbing(held) }
+        .onChange(of: muted) { _, muted in playback.isMuted = muted }
         .onDisappear { playback.stop() }
     }
 }
 
 private struct ClipLayer: UIViewRepresentable {
     let player: AVPlayer
-    let fill: Bool
 
     final class Surface: UIView {
         override class var layerClass: AnyClass { AVPlayerLayer.self }
@@ -127,24 +69,24 @@ private struct ClipLayer: UIViewRepresentable {
 
     func updateUIView(_ view: Surface, context: Context) {
         guard let layer = view.layer as? AVPlayerLayer else { return }
-        layer.videoGravity = fill ? .resizeAspectFill : .resizeAspect
+        layer.videoGravity = .resizeAspect
         if layer.player !== player { layer.player = player }
     }
 }
 
 struct ClipSoundButton: View {
-    let playback: ClipPlayback
+    @Binding var muted: Bool
 
     var body: some View {
-        Button { playback.isMuted.toggle() } label: {
-            Image(systemName: playback.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+        Button { muted.toggle() } label: {
+            Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                 .font(.body.weight(.medium))
                 .frame(width: 44, height: 44)
                 .contentShape(Circle())
                 .contentTransition(.symbolEffect(.replace))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(playback.isMuted ? "unmute" : "mute", tableName: "Clips"))
+        .accessibilityLabel(Text(muted ? "unmute" : "mute", tableName: "Clips"))
     }
 }
 

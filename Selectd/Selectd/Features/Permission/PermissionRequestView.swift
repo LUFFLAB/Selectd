@@ -1,67 +1,104 @@
 import Photos
 import SwiftUI
 
+/// 비슷한 열두 컷 가운데 하나에 동그라미가 그려진다. 앱이 하는 일을 허락받기 전에 그대로 만져 볼 수 있다.
 struct PermissionRequestView: View {
     @Environment(PermissionManager.self) private var permission
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var opened = false
+    @State private var circled: Set<Int> = []
     @State private var requesting = false
 
+    /// 같은 사진을 조금씩 다르게 잡은 열두 컷
+    private static let takes: [(scale: CGFloat, x: CGFloat, y: CGFloat, tilt: Double)] = [
+        (1.22, 0.08, 0.04, -6), (1.16, -0.05, 0.03, 3), (1.14, 0.05, 0.05, -2), (1.24, 0.06, -0.05, 5),
+        (1.08, 0.02, 0.02, -1), (1.34, -0.1, -0.02, 7), (1.3, 0.09, 0.05, -8), (1.02, 0, 0, 0),
+        (1.36, 0.1, 0.02, 2), (1.2, -0.04, -0.05, -4), (1.28, 0.05, 0.06, 6), (1.18, -0.03, -0.05, -3),
+    ]
+
     var body: some View {
-        VStack(spacing: 22) {
-            Spacer(minLength: 0)
-            ZStack {
-                printFrame(.onboardingTrash)
-                    .rotationEffect(.degrees(opened ? -13 : -2))
-                    .offset(x: opened ? -25 : -4, y: opened ? -17 : -3)
-                printFrame(.onboardingCat)
-                    .rotationEffect(.degrees(opened ? 8 : 0))
-                    .offset(x: opened ? 19 : 0, y: opened ? 12 : 0)
-            }
-            .frame(maxWidth: .infinity, maxHeight: 300)
-            .accessibilityHidden(true)
-            .onAppear {
-                withAnimation(reduceMotion ? nil : .spring(duration: 0.48, bounce: 0.18)) { opened = true }
-            }
-            SelectdWordmark(size: 43)
-            Spacer(minLength: 0)
-            if permission.photoStatus == .notDetermined {
-                Button {
-                    requesting = true
-                    Task {
-                        await permission.requestPhotoAccess()
-                        requesting = false
-                    }
-                } label: {
-                    Text("welcome.access").frame(maxWidth: .infinity, minHeight: 34)
+        VStack(spacing: 26) {
+            GeometryReader { proxy in
+                let layout = SheetLayout(count: Self.takes.count, aspect: 0.92, in: proxy.size, gap: 5)
+                ForEach(Self.takes.indices, id: \.self) { index in
+                    let rect = layout.frames[index]
+                    frame(index)
+                        .frame(width: rect.width, height: rect.height)
+                        .position(x: rect.midX, y: rect.midY)
                 }
-                .disabled(requesting)
-            } else {
-                Text("permission.allowInSettings").font(.body)
-                Button {
+            }
+            .padding(.top, 20)
+            Text(verbatim: "Selectd")
+                .font(.system(size: 44, weight: .semibold))
+                .tracking(-1.4)
+                .accessibilityAddTraits(.isHeader)
+            action
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 22)
+        .padding(.bottom, 12)
+        .background(Color.black.ignoresSafeArea())
+        .environment(\.colorScheme, .dark)
+        .task {
+            try? await Task.sleep(for: .milliseconds(reduceMotion ? 0 : 650))
+            if circled.isEmpty { circled = [7] }
+        }
+    }
+
+    private func frame(_ index: Int) -> some View {
+        let take = Self.takes[index]
+        let on = circled.contains(index)
+        return Button {
+            if circled.remove(index) == nil { circled.insert(index) }
+            Haptic.circle.play()
+        } label: {
+            GeometryReader { box in
+                Image(.onboardingCat).resizable().scaledToFill()
+                    .frame(width: box.size.width, height: box.size.height, alignment: .trailing)
+                    .scaleEffect(take.scale)
+                    .rotationEffect(.degrees(take.tilt))
+                    .offset(x: box.size.width * take.x, y: box.size.height * take.y)
+            }
+                .clipped()
+                .overlay {
+                    GreaseMark(kind: .circle, progress: on ? 1 : 0, seed: index)
+                        .opacity(on ? 1 : 0)
+                        .animation(reduceMotion ? nil : on ? .easeOut(duration: 0.42) : .easeIn(duration: 0.1), value: on)
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var action: some View {
+        if permission.photoStatus == .notDetermined {
+            button("welcome.access") {
+                requesting = true
+                Task {
+                    await permission.requestPhotoAccess()
+                    requesting = false
+                }
+            }
+            .disabled(requesting)
+        } else {
+            VStack(spacing: 14) {
+                Text("permission.allowInSettings").font(.subheadline).foregroundStyle(.white.opacity(0.7))
+                button("permission.goToSettings") {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-                } label: {
-                    Text("permission.goToSettings").frame(maxWidth: .infinity, minHeight: 34)
                 }
             }
         }
-        .font(.headline)
-        .multilineTextAlignment(.center)
-        .buttonStyle(ActionButtonStyle())
-        .padding(24)
-        .frame(maxWidth: 540)
-        .frame(maxWidth: .infinity)
-        .background(LinearGradient(colors: [.seafoam, .canvas], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
     }
 
-    private func printFrame(_ resource: ImageResource) -> some View {
-        Image(resource)
-            .resizable().scaledToFill()
-            .frame(width: 210, height: 215)
-            .clipShape(.rect(cornerRadius: 18))
-            .padding(7)
-            .background(.white, in: .rect(cornerRadius: 24))
-            .shadow(color: .black.opacity(0.12), radius: 12, y: 5)
+    private func button(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.headline).foregroundStyle(.black)
+                .frame(maxWidth: .infinity, minHeight: 54)
+                .background(.white, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
     }
 }

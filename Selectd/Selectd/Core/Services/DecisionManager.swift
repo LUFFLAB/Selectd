@@ -1,195 +1,125 @@
 import Foundation
 
-struct DecisionHistoryItem {
-    let assetID: String
-    let previous: PhotoDecision
-}
-
 @Observable
 @MainActor
 final class DecisionManager {
-    static let defaultMaxUndoCount = 30
-    private let defaults: UserDefaults
-    private let storageKey = "photo_decisions"
-    private let groupKey = "later_comparisons"
-    private var savedGroups: [SimilarPhotoGroup] {
-        didSet { defaults.set(try? JSONEncoder().encode(savedGroups), forKey: groupKey) }
-    }
+    static let legacyKey = "photo_decisions"
+    private(set) var state = DecisionState()
     private(set) var revision = 0
     private(set) var trashedIDs: Set<String> = []
-    private(set) var decisions: [String: PhotoDecision]
-    private(set) var decisionHistory: [DecisionHistoryItem] = []
+    /// 저장하지 못한 이유. 화면에서 알린다.
+    var failure: String?
 
-    init(defaults: UserDefaults = .standard) {
+    @ObservationIgnored private let log: DecisionLog
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private var writable = false
+
+    var decisions: [String: PhotoDecision] { state.decisions }
+    var lastChange: DecisionChange? { state.history.last }
+
+    init(url: URL = .applicationSupportDirectory.appending(path: "decisions.log"),
+         defaults: UserDefaults = .standard) {
+        log = DecisionLog(url: url)
         self.defaults = defaults
-        decisions = defaults.data(forKey: storageKey).flatMap {
-            try? JSONDecoder().decode([String: PhotoDecision].self, from: $0)
-        } ?? [:]
-        savedGroups = defaults.data(forKey: groupKey).flatMap {
-            try? JSONDecoder().decode([SimilarPhotoGroup].self, from: $0)
-        } ?? []
-        savedGroups = groupsForLater(among: Set(decisions.keys))
-        trashedIDs = Set(decisions.compactMap { $0.value == .trashed ? $0.key : nil })
+        open()
     }
 
-    enum ComparisonAction {
-        case later(SimilarPhotoGroup)
-        case decide([String: PhotoDecision])
+    func decision(for id: String) -> PhotoDecision? { state.decisions[id] }
+
+    /// 저장하지 못하면 아무것도 바꾸지 않고 false를 돌려준다.
+    @discardableResult
+    func set(_ decision: PhotoDecision?, for ids: [String]) -> Bool {
+        set(ids.map { Mark(id: $0, decision: decision) })
     }
 
-    struct ComparisonUndo {
-        fileprivate let previousGroups: [SimilarPhotoGroup]
-        fileprivate let previous: [String: PhotoDecision]
-        fileprivate var revision: Int
+    /// 함께 정한 사진은 실행 취소도 한 번에 한다.
+    @discardableResult
+    func set(_ marks: [Mark]) -> Bool {
+        guard ready() else { return false }
+        let changed = marks.filter { state.decisions[$0.id] != $0.decision }
+        return changed.isEmpty || commit(.set(changed))
     }
 
-    @MainActor
-    struct ComparisonHistory {
-        private var entries = [ComparisonUndo]()
-
-        func canUndo(in manager: DecisionManager) -> Bool {
-            entries.last?.revision == manager.revision
-        }
-
-        mutating func record(_ action: ComparisonAction, in manager: DecisionManager) {
-            if !canUndo(in: manager) { entries.removeAll() }
-            entries.append(manager.applyComparison(action))
-            if entries.count > manager.maxUndoCount { entries.removeFirst() }
-        }
-
-        mutating func undo(in manager: DecisionManager) -> Bool {
-            guard let last = entries.last, manager.restoreComparison(last) else { return false }
-            entries.removeLast()
-            if !entries.isEmpty { entries[entries.count - 1].revision = manager.revision }
-            return true
-        }
+    @discardableResult
+    func undo() -> DecisionChange? {
+        guard ready(), let last = state.history.last, commit(.undo) else { return nil }
+        return last
     }
 
-    func applyComparison(_ action: ComparisonAction) -> ComparisonUndo {
-        let snapshot = savedGroups
-        let changes: [String: PhotoDecision]
-        switch action {
-        case .later(let group):
-            let ids = Set(group.ids)
-            if !savedGroups.contains(where: { ids.isSubset(of: $0.ids) }) {
-                savedGroups.removeAll { !ids.isDisjoint(with: $0.ids) }
-                savedGroups.insert(group, at: 0)
+    /// 사진 앱에서 지운 뒤에만 부른다.
+    func forget(_ ids: [String]) {
+        guard !ids.isEmpty, ready() else { return }
+        _ = commit(.forget(ids))
+    }
+
+    /// 앞선 결정을 읽지 못했거나 쓰다가 실패했다면 다시 읽은 뒤에만 새 결정을 받는다.
+    private func ready() -> Bool {
+        if !writable { open() }
+        return writable
+    }
+
+    private func open() {
+        do {
+            var loaded = DecisionState()
+            if FileManager.default.fileExists(atPath: log.url.path) {
+                let (entries, complete) = try log.read()
+                for entry in entries { loaded.apply(entry) }
+                state = loaded
+                if !complete {
+                    try log.replace(with: entries)
+                } else if entries.count > DecisionLog.compactAfter {
+                    // 줄이지 못해도 원래 기록이 온전하므로 그대로 쓴다.
+                    try? log.replace(with: loaded.compacted)
+                }
+            } else {
+                var entries = [DecisionEntry.seal]
+                do { entries = try Self.migrated(from: defaults) } catch { failure = error.localizedDescription }
+                try log.replace(with: entries)
+                for entry in entries { loaded.apply(entry) }
             }
-            changes = Dictionary(uniqueKeysWithValues: ids.map { ($0, .later) })
-        case .decide(let values):
-            changes = values
+            state = loaded
+            writable = true
+        } catch {
+            failure = error.localizedDescription
         }
-        let previous = apply(changes)
-        return ComparisonUndo(previousGroups: snapshot, previous: previous, revision: revision)
-    }
-
-    @discardableResult
-    func restoreComparison(_ undo: ComparisonUndo) -> Bool {
-        guard revision == undo.revision else { return false }
-        savedGroups = undo.previousGroups
-        apply(undo.previous)
-        return true
-    }
-
-    func groupsForLater(among accessible: Set<String>) -> [SimilarPhotoGroup] {
-        var remaining = accessible
-        return savedGroups.compactMap { group in
-            let ids = group.ids.filter { remaining.contains($0) && decisions[$0] == .later }
-            guard ids.count >= 2 else { return nil }
-            remaining.subtract(ids)
-            return SimilarPhotoGroup(ids: ids, suggestedID: ids.contains(group.suggestedID) ? group.suggestedID : ids[0])
-        }
-    }
-
-    var maxUndoCount: Int {
-        let stored = defaults.integer(forKey: "max_undo_count")
-        return stored > 0 ? stored : Self.defaultMaxUndoCount
-    }
-
-    var canUndo: Bool { !decisionHistory.isEmpty }
-
-    func discardHistory(for unavailable: Set<String>) {
-        decisionHistory.removeAll { unavailable.contains($0.assetID) }
-    }
-
-    @discardableResult
-    func keepOnTap(_ assetID: String) -> Bool {
-        switch getDecision(for: assetID) {
-        case .trashed:
-            return false
-        case .kept:
-            return true
-        case .undecided, .later:
-            set(.kept, for: assetID)
-            save()
-            return true
-        }
-    }
-
-    func recordDecision(for assetID: String, decision: PhotoDecision) {
-        decisionHistory.append(DecisionHistoryItem(assetID: assetID, previous: getDecision(for: assetID)))
-        if decisionHistory.count > maxUndoCount { decisionHistory.removeFirst() }
-        set(decision, for: assetID)
-        save()
-    }
-
-    func undoLastDecision() -> String? {
-        guard let item = decisionHistory.popLast() else { return nil }
-        set(item.previous, for: item.assetID)
-        save()
-        return item.assetID
-    }
-
-    @discardableResult
-    func apply(_ changes: [String: PhotoDecision]) -> [String: PhotoDecision] {
-        var previous: [String: PhotoDecision] = [:]
-        for (id, decision) in changes {
-            previous[id] = getDecision(for: id)
-            set(decision, for: id)
-        }
-        decisionHistory.removeAll { changes[$0.assetID] != nil }
-        save()
-        return previous
-    }
-
-    func restore(_ previous: [String: PhotoDecision], ifCurrent revision: Int) {
-        guard revision == self.revision else { return }
-        apply(previous)
-    }
-
-    func getDecision(for assetID: String) -> PhotoDecision {
-        decisions[assetID] ?? .undecided
-    }
-
-    func getTrashedAssetIDs() -> [String] {
-        Array(trashedIDs)
-    }
-
-    func batchRestore(assetIDs: [String]) {
-        apply(Dictionary(uniqueKeysWithValues: Set(assetIDs).map { ($0, .undecided) }))
-    }
-
-    func resetAllDecisions() {
-        decisions.removeAll()
-        trashedIDs.removeAll()
-        savedGroups.removeAll()
-        decisionHistory.removeAll()
-        save()
-    }
-
-    private func set(_ decision: PhotoDecision, for id: String) {
-        if decision == .trashed {
-            trashedIDs.insert(id)
-        } else if decisions[id] == .trashed {
-            trashedIDs.remove(id)
-        }
-        decisions[id] = decision == .undecided ? nil : decision
-    }
-
-    private func save() {
+        trashedIDs = Set(state.decisions.filter { $0.value == .trashed }.keys)
         revision += 1
-        if let encoded = try? JSONEncoder().encode(decisions) {
-            defaults.set(encoded, forKey: storageKey)
+    }
+
+    /// 예전 버전이 저장한 결정을 옮긴다. 미뤄 둔 사진은 다시 볼 사진으로 돌리고, 원래 값은 지우지 않는다.
+    static func migrated(from defaults: UserDefaults) throws -> [DecisionEntry] {
+        guard let data = defaults.data(forKey: legacyKey) else { return [.seal] }
+        let old = try JSONDecoder().decode([String: String].self, from: data)
+        var state = DecisionState()
+        state.apply(.set(old.compactMap { id, value in
+            PhotoDecision(rawValue: value).map { Mark(id: id, decision: $0) }
+        }))
+        state.apply(.seal)
+        return state.compacted
+    }
+
+    /// 파일에 남긴 뒤에만 화면의 결정을 바꾼다.
+    private func commit(_ entry: DecisionEntry) -> Bool {
+        do {
+            try log.append(entry)
+        } catch {
+            // 줄이 쓰이다 말았을 수 있으므로 다음 결정 전에 파일을 다시 읽고 정리한다.
+            writable = false
+            failure = error.localizedDescription
+            return false
         }
+        let touched: [String]
+        switch entry {
+        case .set(let marks): touched = marks.map(\.id)
+        case .forget(let ids): touched = ids
+        case .undo: touched = state.history.last?.ids ?? []
+        case .seal: touched = []
+        }
+        state.apply(entry)
+        for id in touched {
+            if state.decisions[id] == .trashed { trashedIDs.insert(id) } else { trashedIDs.remove(id) }
+        }
+        revision += 1
+        return true
     }
 }

@@ -1,0 +1,169 @@
+import Foundation
+import Testing
+@testable import PhotoCleaner
+
+/// 테스트마다 따로 쓰는 저장 위치. 앱의 실제 기록은 건드리지 않는다.
+@MainActor
+final class Sandbox {
+    let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString)/decisions.log")
+    private let suite = UUID().uuidString
+    let defaults: UserDefaults
+
+    init() { defaults = UserDefaults(suiteName: suite)! }
+
+    func open() -> DecisionManager { DecisionManager(url: url, defaults: defaults) }
+
+    isolated deinit {
+        defaults.removePersistentDomain(forName: suite)
+        try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+    }
+}
+
+@Suite("결정 저장")
+@MainActor
+struct DecisionTests {
+    @Test("결정과 실행 취소 기록이 재실행 뒤에도 남는다")
+    func relaunch() {
+        let box = Sandbox()
+        let first = box.open()
+        first.set(.kept, for: ["a"])
+        first.set((0..<27).map { Mark(id: "cut\($0)", decision: .trashed) })
+        let second = box.open()
+        #expect(second.decision(for: "a") == .kept)
+        #expect(second.trashedIDs.count == 27)
+        second.undo()
+        #expect(second.trashedIDs.isEmpty)
+        #expect(second.decision(for: "a") == .kept)
+        let third = box.open()
+        #expect(third.trashedIDs.isEmpty)
+        third.undo()
+        #expect(third.decisions.isEmpty)
+        #expect(third.undo() == nil)
+    }
+
+    @Test("함께 정한 사진은 저마다 원래 결정으로 돌아간다")
+    func mixedUndo() {
+        let box = Sandbox()
+        let manager = box.open()
+        manager.set(.kept, for: ["was-kept"])
+        manager.set(.trashed, for: ["was-trashed"])
+        manager.set([Mark(id: "was-kept", decision: .trashed), Mark(id: "was-trashed", decision: .kept), Mark(id: "new", decision: .kept)])
+        #expect(manager.trashedIDs == ["was-kept"])
+        manager.undo()
+        #expect(manager.decisions == ["was-kept": .kept, "was-trashed": .trashed])
+        #expect(manager.trashedIDs == ["was-trashed"])
+        #expect(box.open().state == manager.state)
+    }
+
+    @Test("이미 같은 결정은 실행 취소 기록을 늘리지 않는다")
+    func unchanged() {
+        let box = Sandbox()
+        let manager = box.open()
+        manager.set(.kept, for: ["a"])
+        manager.set(.kept, for: ["a"])
+        manager.set(nil, for: ["never"])
+        #expect(manager.state.history.count == 1)
+    }
+
+    @Test("예전 버전의 남김과 휴지통을 옮기고 미뤄 둔 사진은 다시 보여 주며 원래 값은 지우지 않는다")
+    func migration() throws {
+        let box = Sandbox()
+        let old = ["kept/L0/001": "kept", "trashed/L0/001": "trashed", "later/L0/001": "later", "x": "undecided"]
+        let data = try JSONEncoder().encode(old)
+        box.defaults.set(data, forKey: DecisionManager.legacyKey)
+        let manager = box.open()
+        #expect(manager.decisions == ["kept/L0/001": .kept, "trashed/L0/001": .trashed])
+        #expect(manager.lastChange == nil)
+        #expect(box.defaults.data(forKey: DecisionManager.legacyKey) == data)
+        manager.set(nil, for: ["trashed/L0/001"])
+        #expect(box.open().decisions == ["kept/L0/001": .kept])
+    }
+
+    @Test("예전 기록을 읽지 못하면 알리고 원래 값을 남겨 둔 채 새 결정은 저장한다")
+    func brokenMigration() {
+        let box = Sandbox()
+        box.defaults.set(Data("깨진 값".utf8), forKey: DecisionManager.legacyKey)
+        let manager = box.open()
+        #expect(manager.failure != nil)
+        manager.set(.kept, for: ["a"])
+        let again = box.open()
+        #expect(again.failure == nil)
+        #expect(again.decisions == ["a": .kept])
+        #expect(box.defaults.data(forKey: DecisionManager.legacyKey) != nil)
+    }
+
+    @Test("쓰다가 끊긴 마지막 줄은 버리고 그 뒤 기록과 섞지 않는다")
+    func tornWrite() throws {
+        let box = Sandbox()
+        box.open().set(.kept, for: ["a"])
+        let handle = try FileHandle(forWritingTo: box.url)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data("t\thalf".utf8))
+        try handle.close()
+        let manager = box.open()
+        #expect(manager.decisions == ["a": .kept])
+        manager.set(.trashed, for: ["b"])
+        #expect(box.open().decisions == ["a": .kept, "b": .trashed])
+    }
+
+    @Test("사진 앱에서 지운 항목만 기록과 실행 취소에서 빠진다")
+    func forget() {
+        let box = Sandbox()
+        let manager = box.open()
+        manager.set(.trashed, for: ["gone", "stay"])
+        manager.forget(["gone"])
+        #expect(manager.decisions == ["stay": .trashed])
+        #expect(box.open().undo()?.ids == ["stay"])
+    }
+
+    @Test("기록을 줄여 써도 결정과 실행 취소 결과가 같다")
+    func compaction() {
+        var state = DecisionState()
+        var random = SystemRandomNumberGenerator()
+        for step in 0..<3_000 {
+            let ids = (0..<Int.random(in: 1...4, using: &random)).map { _ in "s\(Int.random(in: 0..<300, using: &random))" }
+            if step % 7 == 0 {
+                state.apply(.undo)
+            } else {
+                state.apply(.set(Set(ids).map { Mark(id: $0, decision: [.kept, .trashed, nil].randomElement(using: &random)!) }))
+            }
+        }
+        var copy = DecisionState()
+        for entry in state.compacted { copy.apply(DecisionEntry(line: Substring(entry.line))!) }
+        #expect(copy == state)
+        for _ in 0..<DecisionState.undoLimit {
+            state.apply(.undo)
+            copy.apply(.undo)
+        }
+        #expect(copy.decisions == state.decisions)
+    }
+
+    @Test("기록을 줄이지 못해도 앞선 결정은 그대로 읽는다")
+    func failedCompaction() throws {
+        let box = Sandbox()
+        let first = box.open()
+        for step in 0..<(DecisionLog.compactAfter + 10) { first.set(step % 2 == 0 ? .kept : .trashed, for: ["a\(step % 5)"]) }
+        let folder = box.url.deletingLastPathComponent().path
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder)
+        let second = box.open()
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder)
+        #expect(second.decisions == first.decisions)
+        #expect(second.set(.kept, for: ["b"]))
+        #expect(box.open().decisions["b"] == .kept)
+    }
+
+    @Test("이미 5만 장을 정한 뒤에도 200장을 1초 안에 저장한다")
+    func scale() throws {
+        let box = Sandbox()
+        let old = Dictionary(uniqueKeysWithValues: (0..<50_000).map { ("\(UUID().uuidString)/L0/\($0)", "kept") })
+        box.defaults.set(try JSONEncoder().encode(old), forKey: DecisionManager.legacyKey)
+        let manager = box.open()
+        #expect(manager.decisions.count == 50_000)
+        let spent = ContinuousClock().measure {
+            for index in 0..<200 { manager.set(index % 5 == 0 ? .trashed : .kept, for: ["new\(index)"]) }
+        }
+        #expect(spent < .seconds(1))
+        let reopening = ContinuousClock().measure { #expect(box.open().decisions.count == 50_200) }
+        #expect(reopening < .seconds(1))
+    }
+}

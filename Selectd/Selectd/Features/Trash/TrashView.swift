@@ -1,154 +1,111 @@
 import Photos
 import SwiftUI
 
+/// 앱 휴지통. 사진 앱의 원본은 여기서 확인한 뒤에만 지운다.
 struct TrashView: View {
-    let items: [PHAsset]
     @Environment(PhotoLibraryService.self) private var photos
     @Environment(DecisionManager.self) private var decisions
     @Environment(TrashManager.self) private var trash
-    @State private var selecting = false
-    @State private var selection: Set<String> = []
-    @State private var preview: PhotoItem?
-    @State private var confirming = false
+    @Environment(\.dismiss) private var dismiss
+    @State private var spared: Set<String> = []
     @State private var error: String?
 
+    @State private var items: [Shot] = []
+
+    /// 접근할 수 없게 된 사진의 기록은 남겨 두고 보여 주지만 않는다.
+    private func gather() {
+        items = decisions.trashedIDs.compactMap { photos.assets[$0].map(Shot.init) }
+            .sorted { ($0.date ?? .distantPast, $0.id) > ($1.date ?? .distantPast, $1.id) }
+        spared.formIntersection(items.map(\.id))
+    }
+
     var body: some View {
+        let targets = items.map(\.id).filter { !spared.contains($0) }
         NavigationStack {
             Group {
                 if items.isEmpty {
                     ContentUnavailableView("trash.empty", systemImage: "trash")
                 } else {
-                    SelectablePhotoGrid(assets: items, selecting: selecting, selection: $selection) { asset in
-                        let id = asset.localIdentifier
-                        Button {
-                            if selecting {
-                                if !selection.insert(id).inserted { selection.remove(id) }
-                            } else {
-                                preview = PhotoItem(asset: asset)
-                            }
-                        } label: {
-                            LibraryImage(asset: asset, pixels: 440)
-                                .aspectRatio(1, contentMode: .fit)
-                                .videoBadge(for: asset)
-                                .overlay(alignment: .bottomTrailing) {
-                                    if selecting { PhotoCheck(id: id, selected: selection.contains(id)) }
-                                }
-                                .contentShape(Rectangle())
+                    ScrollView {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 3), spacing: 2) {
+                            ForEach(items) { shot in cell(shot) }
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(asset.displayDate)
-                        .accessibilityAddTraits(selection.contains(id) ? .isSelected : [])
                     }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.canvas)
             .navigationTitle("tab.trash")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if !items.isEmpty {
-                    if selecting {
-                        ToolbarItem(placement: .topBarLeading) {
-                            let all = selection.count == items.count
-                            Button(all ? "trash.deselectAll" : "trash.selectAll") {
-                                selection = all ? [] : Set(items.map(\.localIdentifier))
-                            }
-                        }
-                    }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button(selecting ? "common.cancel" : "common.select") {
-                            selecting.toggle()
-                            selection.removeAll()
-                        }
-                    }
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("common.close", systemImage: "xmark") { dismiss() }
                 }
-            }
-            .toolbar(selecting ? .hidden : .visible, for: .tabBar)
-            .safeAreaInset(edge: .bottom) {
-                if selecting {
-                    HStack {
-                        Button("trash.restore", systemImage: "arrow.uturn.backward") {
-                            decisions.batchRestore(assetIDs: Array(selection))
-                            finish()
+                if !items.isEmpty {
+                    ToolbarItem(placement: .bottomBar) {
+                        // 동그라미 친 사진이 있으면 그 사진만, 없으면 전부 되돌린다.
+                        Button(spared.isEmpty ? String(localized: "trash.restoreAll")
+                            : String(format: String(localized: "trash.restoreCount"), spared.count)) {
+                            let chosen = spared.isEmpty ? items.map(\.id) : Array(spared)
+                            // 저장하지 못했다면 살리려던 동그라미를 지우지 않는다.
+                            guard withAnimation(.snappy, { decisions.set(nil, for: chosen) }) else { return }
+                            spared = []
+                            Haptic.undo.play()
                         }
-                        Spacer()
-                        Text(String(format: String(localized: "trash.selectedCount"), selection.count))
-                            .font(.subheadline)
-                        Spacer()
-                        Button("common.delete", systemImage: "trash", role: .destructive) { confirming = true }
                     }
-                    .disabled(selection.isEmpty)
-                    .padding(18)
-                    .glassEffect(in: .capsule)
-                    .padding(.horizontal, 12)
+                    ToolbarSpacer(.flexible, placement: .bottomBar)
+                    ToolbarItem(placement: .bottomBar) {
+                        Button { delete(targets) } label: {
+                            Text(String(format: String(localized: "trash.deleteCount"), targets.count))
+                                .font(.headline).foregroundStyle(Color.cut)
+                        }
+                        .disabled(targets.isEmpty)
+                    }
                 }
             }
             .disabled(trash.isDeleting)
             .overlay { if trash.isDeleting { ProgressView() } }
-            .onChange(of: items) { _, updated in
-                selection.formIntersection(updated.map(\.localIdentifier))
-                if updated.isEmpty { finish() }
-            }
-            .fullScreenCover(item: $preview) { photo in
-                FullScreenPhotoViewer(photoItem: photo) {
-                    Button("trash.restore", systemImage: "arrow.uturn.backward") {
-                        decisions.batchRestore(assetIDs: [photo.id])
-                        preview = nil
-                    }
-                    .buttonStyle(ActionButtonStyle())
-                    .padding(.vertical, 12)
-                }
-            }
-            .confirmationDialog("trash.confirm", isPresented: $confirming, titleVisibility: .visible) {
-                Button(String(format: String(localized: "trash.deleteCount"), selection.count), role: .destructive) {
-                    let targets = items.filter { selection.contains($0.localIdentifier) }
-                    guard !targets.isEmpty else { return }
-                    Task {
-                        do {
-                            try await trash.deleteFromLibrary(targets)
-                            decisions.batchRestore(assetIDs: targets.map(\.localIdentifier))
-                            finish()
-                            photos.refresh()
-                        } catch let failure as PHPhotosError where failure.code == .userCancelled {
-                            return
-                        } catch {
-                            self.error = error.localizedDescription
-                        }
-                    }
-                }
-                Button("common.cancel", role: .cancel) {}
-            }
             .photoError($error)
         }
+        .tint(.primary)
+        .onChange(of: decisions.revision, initial: true) { gather() }
+        .onChange(of: photos.loads) { gather() }
     }
 
-    private func finish() {
-        selection.removeAll()
-        selecting = false
-    }
-}
-
-struct FullScreenPhotoViewer<Actions: View>: View {
-    @Environment(\.dismiss) private var dismiss
-    let photoItem: PhotoItem
-    var suspended = false
-    @ViewBuilder let actions: () -> Actions
-
-    var body: some View {
-        NavigationStack {
-            Group {
-                if photoItem.asset.mediaType == .video {
-                    ClipPlayerView(asset: photoItem.asset, suspended: suspended)
-                } else {
-                    ZoomablePhoto(asset: photoItem.asset)
+    private func cell(_ shot: Shot) -> some View {
+        let safe = spared.contains(shot.id)
+        return Button {
+            if spared.remove(shot.id) == nil { spared.insert(shot.id) }
+            Haptic.circle.play()
+        } label: {
+            Color.clear.aspectRatio(1, contentMode: .fit)
+                .overlay { ShotImage(id: shot.id, size: .cell, fill: true).opacity(spared.isEmpty || safe ? 1 : 0.5) }
+                .overlay(alignment: .bottomTrailing) { if shot.kind == .video { VideoLength(id: shot.id) } }
+                .overlay {
+                    if safe { GreaseMark(kind: .circle, seed: shot.id.greaseSeed) }
                 }
+                .clipped()
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(shot.date?.formatted(date: .abbreviated, time: .shortened) ?? String(localized: "photo.item"))
+        .accessibilityAddTraits(safe ? .isSelected : [])
+    }
+
+    private func delete(_ ids: [String]) {
+        guard !ids.isEmpty else { return }
+        Task {
+            do {
+                // iOS가 사진 수를 보여 주며 한 번 더 확인한다. 취소하면 휴지통은 그대로다.
+                try await trash.deleteFromLibrary(ids)
+                decisions.forget(ids)
+                photos.refresh()
+                Haptic.drop.play()
+            } catch let failure as PHPhotosError where failure.code == .userCancelled {
+                return
+            } catch {
+                self.error = error.localizedDescription
             }
-                .safeAreaInset(edge: .bottom) { actions() }
-                .background(Color.canvas.ignoresSafeArea())
-                .navigationBarTitleDisplayMode(.inline)
-                .navigationTitle(photoItem.asset.displayDate)
-                .toolbar {
-                    Button("common.done", systemImage: "xmark") { dismiss() }
-                }
         }
     }
 }

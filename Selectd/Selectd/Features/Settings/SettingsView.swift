@@ -62,7 +62,7 @@ struct SettingsView: View {
     private func appInfoSection(viewModel: SettingsViewModel) -> some View {
         Section {
             HStack {
-                SelectdWordmark(size: 21).accessibilityLabel("settings.appVersion")
+                Text(verbatim: "Selectd").font(.headline).accessibilityLabel("settings.appVersion")
                 Spacer()
                 Text(viewModel.appVersion)
                     .foregroundStyle(.secondary)

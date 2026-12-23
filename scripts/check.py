@@ -23,7 +23,7 @@ def require_full_run(summary):
     skipped = summary["skippedTests"]
     print(f"Swift Testing  통과 {passed}개, 실패 {failed}개, 생략 {skipped}개")
     if skipped:
-        raise SystemExit("생략된 테스트가 있습니다. SwipeSessionTests는 사진 접근 권한과 사진 14장 이상이 필요합니다.")
+        raise SystemExit("생략된 테스트가 있습니다. LibraryTests는 사진 접근 권한이 필요합니다.")
     if not passed or failed or summary["result"] != "Passed":
         raise SystemExit("PhotoCleanerTests 결과와 공유 스킴의 Test 설정을 확인하세요.")
 

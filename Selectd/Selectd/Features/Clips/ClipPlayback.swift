@@ -8,7 +8,6 @@ final class ClipPlayback {
     private(set) var player: AVPlayer?
     private(set) var isReady = false
     private(set) var failed = false
-    private(set) var wantsPlay = true
     private(set) var elapsed = 0.0
     private(set) var duration = 0.0
     var isMuted: Bool {
@@ -72,12 +71,6 @@ final class ClipPlayback {
     func retry(_ asset: PHAsset) {
         stop()
         setActive(true, asset: asset)
-    }
-
-    func togglePlayback() {
-        guard isReady else { return }
-        wantsPlay.toggle()
-        updatePlayback()
     }
 
     func setScrubbing(_ editing: Bool) {
@@ -163,7 +156,7 @@ final class ClipPlayback {
     }
 
     private func updatePlayback() {
-        if isActive && wantsPlay && isReady && !scrubbing {
+        if isActive && isReady && !scrubbing {
             if elapsed >= duration, duration > 0 { seek(to: 0) }
             player?.play()
         } else {

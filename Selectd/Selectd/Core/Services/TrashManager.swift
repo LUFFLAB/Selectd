@@ -6,14 +6,15 @@ import Photos
 final class TrashManager {
     private(set) var isDeleting = false
 
-    func deleteFromLibrary(_ targets: [PHAsset]) async throws {
-        guard !isDeleting, !targets.isEmpty else { throw CocoaError(.userCancelled) }
+    /// 확인한 사진만 지운다. 하나라도 달라졌으면 아무것도 지우지 않는다.
+    func deleteFromLibrary(_ ids: [String]) async throws {
+        guard !isDeleting, !ids.isEmpty else { throw CocoaError(.userCancelled) }
         isDeleting = true
         defer { isDeleting = false }
-        let ids = targets.map(\.localIdentifier)
         let current = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil)
-        guard current.count == ids.count,
-              (0..<current.count).allSatisfy({ current[$0].canPerform(.delete) })
+        let targets = (0..<current.count).map { current[$0] }
+        guard Set(targets.map(\.localIdentifier)) == Set(ids),
+              targets.allSatisfy({ $0.canPerform(.delete) })
         else { throw CocoaError(.fileWriteNoPermission) }
         try await PHPhotoLibrary.shared().performChanges {
             PHAssetChangeRequest.deleteAssets(current)
