@@ -14,14 +14,20 @@
 
 | 지킬 동작 | 구현과 검사 |
 |---|---|
-| 넘긴 사진은 남긴다. 손으로 밀거나 쓸거나 X를 확인하고 휴지통을 누른 사진만 버린다. 이전 사진을 보는 것만으로는 결정이 바뀌지 않는다. | [FeedModel](Selectd/Selectd/Features/Feed/FeedModel.swift)의 `pass`, `dropMarked`, `dropping`, [FeedTests](Selectd/PhotoCleanerTests/FeedTests.swift)의 `previousKeepsDecision`, `passingNeverTrashes`, `dropOthers`, `firstTapOnlyMarks`, `previewedCrossIsNotADecision`, `unseenCuts` |
-| 정한 사진은 다시 켜도 나오지 않는다. 치던 동그라미도 그대로 보인다. | [FeedTests](Selectd/PhotoCleanerTests/FeedTests.swift)의 `resume`, `resumeSheet`, `circlesSurviveRelaunch`, [DecisionTests](Selectd/PhotoCleanerTests/DecisionTests.swift)의 `relaunch` |
+| 넘긴 사진은 남긴다. 왼쪽으로 밀었거나 격자에서 직접 고른 사진만 버린다. 이전 사진을 보는 것만으로는 결정이 바뀌지 않는다. | [FeedModel](Selectd/Selectd/Features/Feed/FeedModel.swift)의 `pass`, `trash`, [FeedTests](Selectd/PhotoCleanerTests/FeedTests.swift)의 `previousKeepsDecision`, `undoTrash`, `gridDecision` |
+| 정리 화면은 언제나 한 장이다. 이어 찍은 사진은 사용자가 열 때만 펼치고, 이미 남긴 컷은 섞지 않는다. | [FeedModel](Selectd/Selectd/Features/Feed/FeedModel.swift)의 `burst`, [FeedTests](Selectd/PhotoCleanerTests/FeedTests.swift)의 `burstsOneByOne`, `burstWithoutKept`, `burstSelection`, `burstKinds` |
+| 정한 사진은 다시 켜도 나오지 않고 보던 사진부터 이어진다. 정리 탭은 하던 자리나 남은 사진이 있는 날을 연다. 홈에서 고른 묶음은 끝나면 홈으로 돌아가고 다른 묶음으로 튀지 않는다. | [FeedTests](Selectd/PhotoCleanerTests/FeedTests.swift)의 `resume`, `resumeBurst`, `upNext`, `paused`, `bundleEnds`, `bundlesStayApart`, `bundleVanishes`, [DecisionTests](Selectd/PhotoCleanerTests/DecisionTests.swift)의 `relaunch` |
 | 저장에 성공한 뒤에만 다음으로 넘어간다. 기록을 읽거나 줄이지 못해도 앞선 결정을 잃지 않는다. | [DecisionManager](Selectd/Selectd/Core/Services/DecisionManager.swift)의 `ready`와 `commit`이 Bool을 돌려준다. [FeedTests](Selectd/PhotoCleanerTests/FeedTests.swift)의 `failedWrite`, [DecisionTests](Selectd/PhotoCleanerTests/DecisionTests.swift)의 `tornWrite`, `failedCompaction` |
-| 왼쪽으로 밀면 버리고 오른쪽으로 밀면 남긴다. 위로 밀면 다음, 아래로 밀면 이전이다. | [SwipeMotion](Selectd/Selectd/Features/Feed/SwipeMotion.swift), [GestureTests](Selectd/PhotoCleanerTests/GestureTests.swift)의 `directions`, `flicks`, `diagonalSweep` |
-| 밀 때 아래에서 올라오는 사진과 실제로 넘어가는 사진이 같다. | [FeedModel](Selectd/Selectd/Features/Feed/FeedModel.swift)의 `destination(after:)` 하나를 미리보기와 이동이 함께 쓴다. [FeedTests](Selectd/PhotoCleanerTests/FeedTests.swift)의 `previewMatches` |
-| 한 장면은 30컷까지 한 화면에 들어간다. | [SheetLayout](Selectd/Selectd/Features/Feed/SheetLayout.swift), [GestureTests](Selectd/PhotoCleanerTests/GestureTests.swift), [RollTests](Selectd/PhotoCleanerTests/RollTests.swift) |
+| 왼쪽으로 밀면 버리고 오른쪽으로 밀면 남긴다. 위아래로 치우친 손짓으로는 아무것도 정하지 않는다. | [SwipeMotion](Selectd/Selectd/Features/Feed/SwipeMotion.swift), [GestureTests](Selectd/PhotoCleanerTests/GestureTests.swift)의 `directions`, `flicks`, `moves`, `tilt` |
+| 밀 때 뒤에 깔린 사진과 실제로 넘어가는 사진이 같다. 큰 보관함에서도 프레임마다 다시 찾지 않는다. | [FeedModel](Selectd/Selectd/Features/Feed/FeedModel.swift)의 `destination(after:)`, `ahead`, [FeedTests](Selectd/PhotoCleanerTests/FeedTests.swift)의 `previewMatches`, `previewIsRemembered`, `largeRoll` |
+| 앞으로 볼 사진을 실제로 넘어갈 순서대로 미리 받는다. | [PhotoLibraryService](Selectd/Selectd/Core/Services/PhotoLibraryService.swift)의 `fetchAhead`, [FeedTests](Selectd/PhotoCleanerTests/FeedTests.swift)의 `queue`. 받다가 실패하거나 메뉴를 옮겼을 때 다시 받는 일은 [ShotImage](Selectd/Selectd/Features/Feed/ShotImage.swift)에 있고 자동 검사가 없다. 고치면 실기기에서 본다. |
+| 비슷한 장면 열 장은 한 묶음이 되고 다른 장면은 섞이지 않는다. | [PhotoSurvey](Selectd/Selectd/Core/Services/PhotoSurvey.swift)의 `Likeness`, [PlaceTests](Selectd/PhotoCleanerTests/PlaceTests.swift)의 `driftingScene`, `mixedScenes`. 닮은 정도의 기준값은 실기기에서만 확인할 수 있다. |
+| 여행과 장소는 보자마자 어디인지 떠올라야 한다. | [PlaceTests](Selectd/PhotoCleanerTests/PlaceTests.swift)의 `trips`, `areas`, [FeedTests](Selectd/PhotoCleanerTests/FeedTests.swift)의 `covers` |
+| 휴지통 숫자는 휴지통 화면에 보이는 사진 수와 같다. | [HomePicks](Selectd/Selectd/Features/Home/HomePicks.swift)의 `trashed`, [FeedTests](Selectd/PhotoCleanerTests/FeedTests.swift)의 `trashCount` |
+| 펼친 사진은 30장까지 스크롤 없이 한 화면에 들어간다. | [SheetLayout](Selectd/Selectd/Features/Feed/SheetLayout.swift), [GestureTests](Selectd/PhotoCleanerTests/GestureTests.swift), [RollTests](Selectd/PhotoCleanerTests/RollTests.swift) |
 | 원본은 휴지통에서 확인한 사진만 지운다. 하나라도 찾을 수 없으면 아무것도 지우지 않는다. | [TrashManager](Selectd/Selectd/Core/Services/TrashManager.swift), [LibraryTests](Selectd/PhotoCleanerTests/LibraryTests.swift)의 `refuseStaleDeletion` |
 | 시작 버튼, 중복 설명, 나머지를 한꺼번에 지우는 문구를 되살리지 않는다. | [문구 검사](scripts/check_ui_copy.py)가 알려진 Swift 리터럴과 한국어 번역, 폐기한 키에 파일 위치와 수정 방법을 표시한다. 처음 보는 표현과 화면 구성은 직접 검토한다. |
+| 고른 사진에는 체크만 붙이고 손으로 그린 표시를 덧그리지 않는다. | [CheckBadge](Selectd/Selectd/App/CheckBadge.swift) 하나를 격자와 휴지통이 함께 쓴다. LUFFLAB 문구 검사의 `selectd-hand-drawn-marks`가 예전 표시를 찾는다. |
 | 앨범에 추가한 일을 취소해도 원래 들어 있던 사진은 앨범에 남는다. | [AlbumAdditionTests](Selectd/PhotoCleanerTests/AlbumAdditionTests.swift) |
 | 권한이 없어 생략된 테스트를 구분한다. | [검사 명령](scripts/check.py)의 `require_full_run`이 xcresult의 통과·실패·생략 수를 확인한다. |
 
