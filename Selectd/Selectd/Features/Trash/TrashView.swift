@@ -10,9 +10,8 @@ struct TrashView: View {
     @State private var error: String?
     @State private var items: [Shot] = []
 
-    /// 접근할 수 없게 된 사진의 기록은 남겨 두고 보여 주지만 않는다.
     private func gather() {
-        items = decisions.trashedIDs.compactMap { photos.assets[$0].map(Shot.init) }
+        items = decisions.trashed(in: photos.assets).compactMap { photos.assets[$0].map(Shot.init) }
             .sorted { ($0.date ?? .distantPast, $0.id) > ($1.date ?? .distantPast, $1.id) }
         pick.update(items: items.map(\.id))
     }

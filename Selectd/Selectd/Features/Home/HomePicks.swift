@@ -34,7 +34,7 @@ struct HomePicks {
             let shots = pending(id)
             guard !shots.isEmpty else { return nil }
             return Pick(id: id, covers: Self.spread(shots, covers), title: title,
-                        detail: [dates, photoCount(shots.count)].compactMap { $0 }.joined(separator: " · "),
+                        detail: [dates, Tally(shots).total].compactMap { $0 }.joined(separator: " · "),
                         target: .deck(roll: id, shot: shots[0].id))
         }
 
@@ -59,11 +59,11 @@ struct HomePicks {
         let alike = Self.pending(photos.lookAlikes, model: model, index: index)
         if let paused = model.paused {
             tiles.append(Pick(id: "paused", covers: [paused.shot], title: rollTitle(paused.roll, in: index, names: names),
-                              detail: photosLeft(model.remaining(in: paused.roll), in: paused.roll), target: .deck(roll: paused.roll.id, shot: paused.shot.id)))
+                              detail: Tally(model.remaining(in: paused.roll), of: paused.roll.shots).left, target: .deck(roll: paused.roll.id, shot: paused.shot.id)))
         }
         if let most = alike.first {
             tiles.append(Pick(id: "alike", covers: most, title: String(localized: "home.lookAlikes"),
-                              detail: photoCount(alike.reduce(0) { $0 + $1.count }), target: .page(.lookAlikes)))
+                              detail: Tally(alike.flatMap { $0 }).total, target: .page(.lookAlikes)))
         }
         if let first = large.first {
             let bytes = large.reduce(0) { $0 + (photos.sizes[$1.id] ?? 0) }
@@ -73,7 +73,7 @@ struct HomePicks {
         let screenshots = pending(Roll.screenshotsID)
         if let first = screenshots.first {
             tiles.append(Pick(id: Roll.screenshotsID, covers: [first], title: String(localized: "sort.screenshots"),
-                              detail: photoCount(screenshots.count), target: .page(.grid(Roll.screenshotsID))))
+                              detail: Tally(screenshots).total, target: .page(.grid(Roll.screenshotsID))))
         }
 
         // 하던 묶음은 맨 앞에 한 번만 놓는다.
@@ -81,12 +81,12 @@ struct HomePicks {
 
         if let most = alike.first, most.count > 2 {
             banners.append(Pick(id: "alike", covers: Self.spread(most, 3), kicker: String(localized: "home.lookAlikes"), title: most[0].date.map(dayTitle) ?? "",
-                                detail: photoCount(most.count), target: .page(.lookAlikes)))
+                                detail: Tally(most).total, target: .page(.lookAlikes)))
         }
         if let first = large.first {
             let bytes = large.reduce(0) { $0 + (photos.sizes[$1.id] ?? 0) }
             banners.append(Pick(id: Roll.largeID, covers: large.count > 2 ? Array(large.prefix(3)) : [first], kicker: String(localized: "home.large"),
-                                title: bytes.formatted(.byteCount(style: .file)), detail: String(format: String(localized: "common.videoCount"), large.count),
+                                title: bytes.formatted(.byteCount(style: .file)), detail: Tally(large).total,
                                 target: .page(.grid(Roll.largeID))))
         }
         if var trip = trips.first {
@@ -123,11 +123,6 @@ struct HomePicks {
     }
 
     var isEmpty: Bool { banners.isEmpty && tiles.isEmpty && clips.isEmpty && trips.isEmpty && places.isEmpty && years.isEmpty && recent.isEmpty }
-
-    /// 사진 앱에서 지웠거나 접근할 수 없는 사진의 기록은 휴지통 화면과 똑같이 세지 않는다.
-    static func trashed(_ decisions: DecisionManager, in assets: [String: some Any]) -> Int {
-        decisions.trashedIDs.count { assets[$0] != nil }
-    }
 
     /// 아직 두 장 넘게 남은 묶음만, 많이 찍은 장면부터
     static func pending(_ groups: [LookAlikes], model: FeedModel, index: RollIndex) -> [[Shot]] {

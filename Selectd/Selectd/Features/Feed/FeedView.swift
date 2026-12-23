@@ -88,7 +88,7 @@ struct FeedView: View {
     }
 
     private var subtitle: String {
-        [model.yearsAgo.map(yearsAgo), model.roll.map { photosLeft(model.remaining, in: $0) }].compactMap { $0 }.joined(separator: " · ")
+        [model.yearsAgo.map(yearsAgo), model.roll.map { Tally(model.remaining, of: $0.shots).left }].compactMap { $0 }.joined(separator: " · ")
     }
 
     private func round(_ title: LocalizedStringKey, _ symbol: String, action: @escaping () -> Void) -> some View {
@@ -180,7 +180,7 @@ struct FeedView: View {
             Button { openGrid(burst) } label: {
                 HStack(spacing: 7) {
                     Image(systemName: "photo.stack").font(.footnote.weight(.semibold))
-                    Text(photoCount(burst.shots.count)).font(.subheadline.weight(.semibold).monospacedDigit())
+                    Text(Tally(burst.shots).total).font(.subheadline.weight(.semibold).monospacedDigit())
                 }
                 .foregroundStyle(.white)
                 .padding(.horizontal, 16)
@@ -283,10 +283,6 @@ func monthsTitle(_ dates: ClosedRange<Date>) -> String {
     let style = Date.FormatStyle.dateTime.year().month(.abbreviated)
     guard !Calendar.current.isDate(dates.lowerBound, equalTo: dates.upperBound, toGranularity: .month) else { return dates.lowerBound.formatted(style) }
     return (dates.lowerBound..<dates.upperBound).formatted(Date.IntervalFormatStyle().year().month(.abbreviated))
-}
-
-func photosLeft(_ count: Int, in roll: Roll) -> String {
-    String(format: String(localized: roll.id == Roll.largeID ? "feed.leftVideos" : "feed.left"), count)
 }
 
 /// 올해가 아니면 요일 대신 연도를 보여 준다.

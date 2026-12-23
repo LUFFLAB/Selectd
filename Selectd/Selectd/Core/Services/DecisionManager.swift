@@ -6,7 +6,7 @@ final class DecisionManager {
     static let legacyKey = "photo_decisions"
     private(set) var state = DecisionState()
     private(set) var revision = 0
-    private(set) var trashedIDs: Set<String> = []
+    private var trashed: Set<String> = []
     /// 저장하지 못한 이유. 화면에서 알린다.
     var failure: String?
 
@@ -25,6 +25,10 @@ final class DecisionManager {
     }
 
     func decision(for id: String) -> PhotoDecision? { state.decisions[id] }
+
+    /// 휴지통에 보이는 사진. 숫자도 화면도 여기서만 얻는다.
+    /// 사진 앱에서 지웠거나 접근할 수 없는 사진의 기록은 남겨 두고 내놓지 않는다.
+    func trashed(in assets: [String: some Any]) -> [String] { trashed.filter { assets[$0] != nil } }
 
     @discardableResult
     func keep(_ ids: [String]) -> Bool { set(.kept, for: ids) }
@@ -86,7 +90,7 @@ final class DecisionManager {
         } catch {
             failure = error.localizedDescription
         }
-        trashedIDs = Set(state.decisions.filter { $0.value == .trashed }.keys)
+        trashed = Set(state.decisions.filter { $0.value == .trashed }.keys)
         revision += 1
     }
 
@@ -121,7 +125,7 @@ final class DecisionManager {
         }
         state.apply(entry)
         for id in touched {
-            if state.decisions[id] == .trashed { trashedIDs.insert(id) } else { trashedIDs.remove(id) }
+            if state.decisions[id] == .trashed { trashed.insert(id) } else { trashed.remove(id) }
         }
         revision += 1
         return true

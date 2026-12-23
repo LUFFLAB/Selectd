@@ -105,7 +105,7 @@ struct MainView: View {
             Tab("tab.deck", systemImage: "rectangle.stack", value: Place.deck) { deck }
             Tab("tab.settings", systemImage: "gearshape", value: Place.settings) { SettingsView() }
             Tab("tab.trash", systemImage: "trash", value: Place.trash, role: Self.apart) { TrashView() }
-                .badge(HomePicks.trashed(decisions, in: photos.assets))
+                .badge(decisions.trashed(in: photos.assets).count)
         }
         .tint(.primary)
     }
@@ -141,7 +141,7 @@ struct MainView: View {
             } else {
                 FeedView(model: model, active: place == .deck && sheet == nil && hero == nil, onStage: { stage = $0 },
                          openGrid: spread,
-                         trashed: HomePicks.trashed(decisions, in: photos.assets), home: { place = .home }, openTrash: { place = .trash })
+                         trashed: decisions.trashed(in: photos.assets).count, home: { place = .home }, openTrash: { place = .trash })
                     .opacity(hero == nil ? 1 : 0)
                     .allowsHitTesting(sheet == nil && hero == nil)
                     .accessibilityHidden(sheet != nil)

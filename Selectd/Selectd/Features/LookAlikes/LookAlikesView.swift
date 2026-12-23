@@ -31,7 +31,7 @@ struct LookAlikesView: View {
                 }
             }, decide: { decide($0, Array(selection)) })
         }
-        .navigationTitle(selection.isEmpty ? String(localized: "home.lookAlikes") : String(format: String(localized: "grid.selected"), selection.count))
+        .navigationTitle(selection.isEmpty ? String(localized: "home.lookAlikes") : Tally(selection.count, of: groups.flatMap { $0 }).selected)
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: model.decisions.revision, initial: true) { gather() }
         .onChange(of: photos.loads) { gather() }
@@ -54,7 +54,7 @@ struct LookAlikesView: View {
         return VStack(spacing: 0) {
             HStack(spacing: 6) {
                 Text(shots[0].date.map(dayTitle) ?? "").font(.subheadline.weight(.semibold))
-                Text(photoCount(shots.count)).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                Text(Tally(shots).total).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
                 Spacer()
                 Button(all ? "trash.deselectAll" : "trash.selectAll") {
                     if all { selection.subtract(ids) } else { selection.formUnion(ids) }

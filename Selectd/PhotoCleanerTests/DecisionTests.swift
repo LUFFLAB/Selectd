@@ -19,6 +19,10 @@ final class Sandbox {
     }
 }
 
+extension DecisionManager {
+    var trashedIDs: Set<String> { Set(decisions.filter { $0.value == .trashed }.keys) }
+}
+
 /// 테스트에서 이미 본 것으로 치는 사진
 @MainActor
 func reviewed(_ ids: [String]) -> [ReviewedPhoto] {

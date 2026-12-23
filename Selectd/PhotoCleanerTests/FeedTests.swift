@@ -405,8 +405,19 @@ struct FeedTests {
     func trashCount() {
         let model = feed(RollIndex(singles(3)))
         model.decisions.trash(reviewed(["s0", "s1", "gone0", "gone1"]))
-        #expect(HomePicks.trashed(model.decisions, in: ["s0": 0, "s1": 0, "s2": 0]) == 2)
+        #expect(Set(model.decisions.trashed(in: ["s0": 0, "s1": 0, "s2": 0])) == ["s0", "s1"])
         #expect(model.decisions.trashedIDs.count == 4)
+    }
+
+    @Test("동영상만 모은 묶음은 어디서나 같은 단위로 세고, 사진이 섞이면 사진으로 센다")
+    func tallyUnits() {
+        let clips = [shot("v0", 0, .video), shot("v1", 60, .video)]
+        let one = { (key: String.LocalizationValue) in String(format: String(localized: key), 1) }
+        #expect(Tally(1, of: clips).total == one("common.videoCount"))
+        #expect(Tally(1, of: clips).left == one("feed.leftVideos"))
+        #expect(Tally(1, of: clips).selected == one("grid.selectedVideos"))
+        #expect(Tally(1, of: clips + singles(1)).left == one("feed.left"))
+        #expect(one("common.videoCount") != "" && Tally(clips).total != Tally(clips + singles(1)).total)
     }
 
     @Test("묶음의 표지는 앞의 비슷한 몇 장이 아니라 처음부터 끝까지 고르게 고른다")

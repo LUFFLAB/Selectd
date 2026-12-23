@@ -86,7 +86,7 @@ struct RollGridView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { actions }
         .background(Color.canvas)
         .navigationBarBackButtonHidden(selecting)
-        .navigationTitle(selection.isEmpty ? rollTitle(roll, in: model.index, names: names) : String(format: String(localized: roll.id == Roll.largeID ? "grid.selectedVideos" : "grid.selected"), selection.count))
+        .navigationTitle(selection.isEmpty ? rollTitle(roll, in: model.index, names: names) : Tally(selection.count, of: shots).selected)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar(shots) }
         .tint(.primary)

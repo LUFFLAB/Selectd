@@ -25,7 +25,8 @@
 | 사진이 흐린 채로 멈추지 않는다. 화면에서 사라지면 요청을 멈추고, 돌아오거나 iCloud에서 받다가 끊기면 다시 받는다. | 사진 요청은 [PhotoLibraryService](Selectd/Selectd/Core/Services/PhotoLibraryService.swift)의 `images`로만 받고, 화면은 요청 번호를 들고 있지 않는다. [LibraryTests](Selectd/PhotoCleanerTests/LibraryTests.swift)의 `sharpensInTheEnd` |
 | 비슷한 장면 열 장은 한 묶음이 되고 다른 장면은 섞이지 않는다. | [PhotoSurvey](Selectd/Selectd/Core/Services/PhotoSurvey.swift)의 `Likeness`, [PlaceTests](Selectd/PhotoCleanerTests/PlaceTests.swift)의 `driftingScene`, `mixedScenes`. 닮은 정도의 기준값은 실기기에서만 확인할 수 있다. |
 | 여행과 장소는 보자마자 어디인지 떠올라야 한다. | [PlaceTests](Selectd/PhotoCleanerTests/PlaceTests.swift)의 `trips`, `areas`, [FeedTests](Selectd/PhotoCleanerTests/FeedTests.swift)의 `covers` |
-| 휴지통 숫자는 휴지통 화면에 보이는 사진 수와 같다. | [HomePicks](Selectd/Selectd/Features/Home/HomePicks.swift)의 `trashed`, [FeedTests](Selectd/PhotoCleanerTests/FeedTests.swift)의 `trashCount` |
+| 휴지통 숫자는 휴지통 화면에 보이는 사진 수와 같다. | [DecisionManager](Selectd/Selectd/Core/Services/DecisionManager.swift)의 `trashed`에서만 숫자와 목록을 얻는다. 남은 기록 전체는 밖에서 읽을 수 없다. [FeedTests](Selectd/PhotoCleanerTests/FeedTests.swift)의 `trashCount` |
+| 동영상만 모은 묶음은 「장」이 아니라 「개」로 센다. | 단위는 [Tally](Selectd/Selectd/App/Tally.swift)에서만 붙인다. [FeedTests](Selectd/PhotoCleanerTests/FeedTests.swift)의 `tallyUnits` |
 | 펼친 사진은 30장까지 스크롤 없이 한 화면에 들어간다. | [SheetLayout](Selectd/Selectd/Features/Feed/SheetLayout.swift), [GestureTests](Selectd/PhotoCleanerTests/GestureTests.swift), [RollTests](Selectd/PhotoCleanerTests/RollTests.swift) |
 | 원본은 휴지통에서 확인한 사진만 지운다. 하나라도 찾을 수 없으면 아무것도 지우지 않는다. | [TrashManager](Selectd/Selectd/Core/Services/TrashManager.swift), [LibraryTests](Selectd/PhotoCleanerTests/LibraryTests.swift)의 `refuseStaleDeletion` |
 | 휴지통에서 고른 사진이 하나라도 사라지면 남은 사진도, 전체도 지우지 않고 다시 고르게 한다. | [TrashPick](Selectd/Selectd/Features/Trash/TrashPick.swift)의 `update`, [GestureTests](Selectd/PhotoCleanerTests/GestureTests.swift)의 `trashPickLost` |

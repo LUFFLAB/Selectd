@@ -159,7 +159,7 @@ private struct DayCell: View {
                 frame = $0
             }
             .accessibilityLabel(Text(day, format: .dateTime.month().day()))
-            .accessibilityValue(left == 0 ? String(localized: "sort.finished") : photoCount(left))
+            .accessibilityValue(left == 0 ? String(localized: "sort.finished") : Tally(left, of: roll.shots).total)
         } else {
             Color.clear
                 .aspectRatio(0.82, contentMode: .fit)
@@ -169,8 +169,4 @@ private struct DayCell: View {
                 .accessibilityHidden(true)
         }
     }
-}
-
-func photoCount(_ count: Int) -> String {
-    String(format: String(localized: "common.photoCount"), count)
 }
