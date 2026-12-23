@@ -1,8 +1,14 @@
 # Selectd 인수인계
 
-2026년 12월 24일 · `LUFFLAB/Selectd` · `feat/photo-organizer` · 기준 커밋 `8ac90a5`
+2026년 12월 24일 · `LUFFLAB/Selectd` · `feat/photo-organizer` · 기준 커밋 `c9a18f2`
 
-**홈과 아래 메뉴를 새로 만들었고 아직 커밋하지 않았다.** 원격에는 푸시하지 않았다. 디자인 승인과 출시가 남아 있다.
+**홈과 아래 메뉴를 새로 만들어 로컬에 커밋했다.** 원격에는 푸시하지 않았다. 디자인 승인과 출시가 남아 있다.
+
+출시 전에 고칠 문제가 세 가지 있다. 코드를 읽어 찾았고 화면에서 재현하지는 않았다.
+
+- 휴지통에서 고른 사진 일부가 사진 앱에서 먼저 사라지면, 다시 고르게 하지 않고 남은 사진만 삭제 대상으로 둔다([TrashView](Selectd/Selectd/Features/Trash/TrashView.swift)의 `gather`).
+- 이어 찍은 사진이 아닌 격자에서는 아직 화면에 나오지 않은 사진도 전체 선택으로 앱 휴지통에 담긴다([RollGridView](Selectd/Selectd/Features/Grid/RollGridView.swift)의 `decide`).
+- 정리 화면 뒤에 깔린 다음 사진도 본 사진으로 기록한다([ShotImage](Selectd/Selectd/Features/Feed/ShotImage.swift)의 `markSeen`).
 
 ## 처음 5분
 
