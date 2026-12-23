@@ -1,37 +1,31 @@
 import SwiftUI
 
-/// 손가락 움직임을 결정으로 바꾸는 기준. 처음 정해진 방향은 손을 뗄 때까지 바뀌지 않는다.
+/// 손가락 움직임을 결정으로 바꾸는 기준
 enum SwipeMotion {
-    enum Axis: Equatable { case horizontal, vertical }
-    enum Result: Equatable { case trash, keep, next, previous }
-
     static let slop: CGFloat = 10
 
-    /// 여러 컷을 펼친 화면에서는 비스듬히 쓸어 내리는 손짓도 선택으로 받는다. 거의 곧게 밀 때만 넘긴다.
-    static func axis(for drag: CGSize, onSheet: Bool = false) -> Axis? {
-        guard max(abs(drag.width), abs(drag.height)) >= (onSheet ? slop * 1.6 : slop) else { return nil }
-        return abs(drag.height) > abs(drag.width) * (onSheet ? 2.4 : 1) ? .vertical : .horizontal
+    /// 사진은 어느 쪽으로든 손을 따라온다. 위아래로는 아무 일도 하지 않고 돌아온다.
+    static func moves(_ drag: CGSize) -> Bool { max(abs(drag.width), abs(drag.height)) >= slop }
+
+    static func threshold(in size: CGSize) -> CGFloat { min(96, size.width * 0.22) }
+
+    static func progress(_ drag: CGSize, in size: CGSize) -> CGFloat {
+        min(1, abs(drag.width) / max(1, threshold(in: size)))
     }
 
-    static func threshold(_ axis: Axis, in size: CGSize) -> CGFloat {
-        axis == .horizontal ? min(96, size.width * 0.22) : min(96, size.height * 0.13)
+    /// 짧게 튕긴 손짓도 받되, 되돌아오는 중이거나 위아래로 치우쳤으면 취소로 본다.
+    static func result(_ drag: CGSize, predicted: CGSize, in size: CGSize) -> PhotoDecision? {
+        let limit = threshold(in: size)
+        let (moved, thrown) = (drag.width, predicted.width)
+        guard abs(moved) >= abs(drag.height), moved * thrown > 0, abs(thrown) >= abs(moved) * 0.6,
+              abs(moved) >= limit || (abs(moved) >= 18 && abs(thrown) >= limit * 2) else { return nil }
+        return moved < 0 ? .trashed : .kept
     }
 
-    static func progress(_ drag: CGSize, _ axis: Axis, in size: CGSize) -> CGFloat {
-        let distance = axis == .horizontal ? abs(drag.width) : abs(drag.height)
-        return min(1, distance / max(1, threshold(axis, in: size)))
-    }
-
-    static func result(_ drag: CGSize, predicted: CGSize, axis: Axis, in size: CGSize) -> Result? {
-        let moved = axis == .horizontal ? drag.width : drag.height
-        let thrown = axis == .horizontal ? predicted.width : predicted.height
-        let limit = threshold(axis, in: size)
-        // 짧게 튕긴 손짓도 받되, 되돌아오는 중이면 취소로 본다.
-        let sameWay = moved * thrown > 0 && abs(thrown) >= abs(moved) * 0.6
-        guard sameWay, abs(moved) >= limit || (abs(moved) >= 18 && abs(thrown) >= limit * 2) else { return nil }
-        switch axis {
-        case .horizontal: return moved < 0 ? .trash : .keep
-        case .vertical: return moved < 0 ? .next : .previous
-        }
+    /// 사진 위쪽을 잡고 밀면 미는 쪽으로, 아래쪽을 잡고 밀면 반대쪽으로 기운다.
+    static func tilt(_ x: CGFloat, anchor: UnitPoint, in size: CGSize) -> Angle {
+        let lever = 1 - 2 * anchor.y
+        let grip = lever >= 0 ? max(0.55, lever) : min(-0.55, lever)
+        return .degrees(13 * grip * tanh(1.7 * x / max(1, size.width)))
     }
 }

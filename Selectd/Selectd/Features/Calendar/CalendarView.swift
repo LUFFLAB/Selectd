@@ -1,17 +1,10 @@
 import SwiftUI
 
-/// 정리한 날은 색이 돌아오고, 아직 남은 날은 흑백으로 기다린다.
+/// 홈에서 여는 달력. 정리한 날은 색이 돌아온다.
 struct CalendarView: View {
     let model: FeedModel
-    let focus: String?
-    let hidden: String?
-    let onLand: (CGRect) -> Void
     let open: (_ roll: String, _ shot: String?, _ from: CGRect) -> Void
-    let close: () -> Void
 
-    @Environment(DecisionManager.self) private var decisions
-    @State private var showingTrash = false
-    @State private var showingSettings = false
     @State private var months: [Month]
     @State private var position: ScrollPosition
 
@@ -22,17 +15,12 @@ struct CalendarView: View {
         let days: [Date?]
     }
 
-    init(model: FeedModel, focus: String?, hidden: String?, onLand: @escaping (CGRect) -> Void,
-         open: @escaping (_ roll: String, _ shot: String?, _ from: CGRect) -> Void, close: @escaping () -> Void) {
+    init(model: FeedModel, open: @escaping (_ roll: String, _ shot: String?, _ from: CGRect) -> Void) {
         self.model = model
-        self.focus = focus
-        self.hidden = hidden
-        self.onLand = onLand
         self.open = open
-        self.close = close
         let months = Self.months(model.index)
         _months = State(initialValue: months)
-        let day = model.index.rolls[focus ?? ""]?.day ?? months.last?.start ?? .now
+        let day = model.index.rolls[model.upNext?.roll.id ?? ""]?.day ?? months.last?.start ?? .now
         let month = Self.id(of: day)
         // 마지막 달을 가운데에 맞추면 아직 그리지 않은 달의 높이를 짐작하다 한참 위에서 멈춘다.
         // 한 화면에 다 들어가는 달력을 끝에 맞추면 아래로 밀려 내려온다.
@@ -42,92 +30,22 @@ struct CalendarView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 30) {
-                    ForEach(months) { month in
-                        MonthView(month: month, model: model, current: model.rollID, hidden: hidden,
-                                  focus: focus, onLand: onLand, open: open)
-                            .padding(.horizontal, 10)
-                    }
-                }
-                .scrollTargetLayout()
-                .padding(.top, 12)
-                .padding(.bottom, 96)
-            }
-            .scrollPosition($position, anchor: .center)
-            .scrollEdgeEffectStyle(.hard, for: .top)
-            .onChange(of: model.index.days) { _, _ in months = Self.months(model.index) }
-            .background(Color.canvas)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("common.close", systemImage: "xmark", action: close)
-                        .disabled(model.isFinished && model.page == nil)
-                }
-                if MorePhotosButton.isNeeded {
-                    ToolbarItem(placement: .topBarTrailing) { MorePhotosButton() }
-                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("tab.settings", systemImage: "gearshape") { showingSettings = true }
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 30) {
+                ForEach(months) { month in
+                    MonthView(month: month, model: model, current: model.paused?.roll.id, open: open)
+                        .padding(.horizontal, 10)
                 }
             }
-            .navigationBarTitleDisplayMode(.inline)
-            .overlay(alignment: .bottom) { shelf }
+            .scrollTargetLayout()
+            .padding(.vertical, 12)
         }
-        .tint(.primary)
-        .sheet(isPresented: $showingTrash) { TrashView() }
-        .sheet(isPresented: $showingSettings) { SettingsView() }
-        .accessibilityAction(.escape, close)
-    }
-
-    private var shelf: some View {
-        HStack(spacing: 0) {
-            if let past = model.anniversary, let cover = model.index.rolls[past.id].flatMap(model.cover) {
-                Button { open(past.id, nil, .zero) } label: {
-                    VStack(spacing: 3) {
-                        ShotImage(id: cover.id, size: .strip, fill: true)
-                            .frame(width: 24, height: 24)
-                            .clipShape(.rect(cornerRadius: 5))
-                        Text(yearsAgo(past.years)).font(.caption2.weight(.medium)).foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 56)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-            roll(Roll.screenshotsID, "sort.screenshots", "iphone")
-            roll(Roll.videosID, "media.videos", "play.rectangle")
-            item("tab.trash", "trash", count: decisions.trashedIDs.count) { showingTrash = true }
-        }
-        .padding(.horizontal, 6)
-        .glassEffect(.regular.interactive(), in: Capsule())
-        .padding(.horizontal, 22)
-        .padding(.bottom, 4)
-    }
-
-    @ViewBuilder
-    private func roll(_ id: String, _ title: LocalizedStringKey, _ symbol: String) -> some View {
-        if let roll = model.index.rolls[id] {
-            item(title, symbol, count: model.remaining(in: roll)) {
-                open(id, nil, .zero)
-            }
-        }
-    }
-
-    private func item(_ title: LocalizedStringKey, _ symbol: String, count: Int, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 3) {
-                HStack(spacing: 5) {
-                    Image(systemName: symbol).font(.body.weight(.medium))
-                    if count > 0 { Text(count, format: .number).font(.subheadline.weight(.semibold).monospacedDigit()) }
-                }
-                Text(title).font(.caption2.weight(.medium)).foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, minHeight: 56)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+        .scrollPosition($position, anchor: .center)
+        .scrollEdgeEffectStyle(.hard, for: .top)
+        .onChange(of: model.index.days) { _, _ in months = Self.months(model.index) }
+        .background(Color.canvas)
+        .navigationTitle("calendar.title")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     static func id(of date: Date, calendar: Calendar = .current) -> String {
@@ -159,9 +77,6 @@ private struct MonthView: View {
     let month: CalendarView.Month
     let model: FeedModel
     let current: String?
-    let hidden: String?
-    let focus: String?
-    let onLand: (CGRect) -> Void
     let open: (String, String?, CGRect) -> Void
 
     var body: some View {
@@ -178,8 +93,7 @@ private struct MonthView: View {
                     if let day {
                         let id = Roll.key(for: Calendar.current.dateComponents([.year, .month, .day], from: day))
                         DayCell(day: day, roll: model.index.rolls[id], model: model,
-                                current: id == current, hidden: id == hidden,
-                                onLand: id == focus ? onLand : nil, open: open)
+                                current: id == current, open: open)
                     } else {
                         Color.clear.aspectRatio(0.82, contentMode: .fit)
                     }
@@ -194,19 +108,18 @@ private struct DayCell: View {
     let roll: Roll?
     let model: FeedModel
     let current: Bool
-    let hidden: Bool
-    let onLand: ((CGRect) -> Void)?
     let open: (String, String?, CGRect) -> Void
     @State private var frame = CGRect.zero
 
     var body: some View {
         let number = Calendar.current.component(.day, from: day)
         if let roll {
-            let cover = model.cover(of: roll)
-            let total = roll.takes.reduce(0) { $0 + $1.shots.count }
+            // 하다가 나온 날은 이어서 볼 사진을 보여 준다.
+            let cover = current ? model.paused?.shot : model.cover(of: roll)
+            let total = roll.shots.count
             let left = model.remaining(in: roll)
             let done = total == 0 ? 1 : CGFloat(total - left) / CGFloat(total)
-            Button { open(roll.id, nil, frame) } label: {
+            Button { open(roll.id, current ? cover?.id : nil, frame) } label: {
                 Color.primary.opacity(0.07)
                     .overlay {
                         if let cover {
@@ -237,7 +150,6 @@ private struct DayCell: View {
                     .overlay {
                         if current { RoundedRectangle(cornerRadius: 8).strokeBorder(.primary, lineWidth: 2.5).padding(-4) }
                     }
-                    .opacity(hidden ? 0 : 1)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -245,7 +157,6 @@ private struct DayCell: View {
             .zIndex(current ? 1 : 0)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
                 frame = $0
-                onLand?($0)
             }
             .accessibilityLabel(Text(day, format: .dateTime.month().day()))
             .accessibilityValue(left == 0 ? String(localized: "sort.finished") : photoCount(left))

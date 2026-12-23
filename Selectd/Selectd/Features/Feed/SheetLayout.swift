@@ -3,6 +3,7 @@ import SwiftUI
 /// 컷 수와 화면에 맞춰 가장 크게 보이는 칸을 고른다. 30장도 스크롤 없이 한 화면에 놓는다.
 struct SheetLayout: Equatable {
     let frames: [CGRect]
+    private(set) var columns = 1
 
     init(count: Int, aspect: CGFloat, in size: CGSize, gap: CGFloat = 4) {
         guard count > 0, size.width > 0, size.height > 0 else {
@@ -17,6 +18,7 @@ struct SheetLayout: Equatable {
                             (size.height - gap * CGFloat(rows - 1)) / CGFloat(rows) * aspect)
             if width > best.width { best = (width, columns) }
         }
+        columns = best.columns
         let cell = CGSize(width: best.width, height: best.width / aspect)
         let rows = (count + best.columns - 1) / best.columns
         let used = CGSize(width: CGFloat(best.columns) * (cell.width + gap) - gap,
@@ -34,16 +36,6 @@ struct SheetLayout: Equatable {
         return sorted.isEmpty ? 0.75 : CGFloat(sorted[sorted.count / 2])
     }
 
-    func index(at point: CGPoint) -> Int? { frames.firstIndex { $0.insetBy(dx: -2, dy: -2).contains(point) } }
-
-    /// 칸 밖으로 나간 손가락도 가장 가까운 컷에 붙인다.
-    func nearest(to point: CGPoint) -> Int? {
-        index(at: point) ?? frames.indices.min { distance(point, $0) < distance(point, $1) }
-    }
-
-    private func distance(_ point: CGPoint, _ index: Int) -> CGFloat {
-        hypot(point.x - frames[index].midX, point.y - frames[index].midY)
-    }
 }
 
 /// 처음 쓸기 시작한 컷부터 손가락이 있는 컷까지. 표시된 컷에서 시작하면 지운다.

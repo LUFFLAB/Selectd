@@ -8,8 +8,6 @@
 import SwiftUI
 
 struct SettingsView: View {
-    @Environment(\.dismiss) private var dismiss
-
     @State private var viewModel = SettingsViewModel()
     @AppStorage("appearance") private var appearance = AppAppearance.system
     @AppStorage("haptic_enabled") private var hapticEnabled: Bool = true
@@ -18,7 +16,7 @@ struct SettingsView: View {
         NavigationStack {
             settingsList(viewModel: viewModel)
                 .navigationTitle("tab.settings")
-                .toolbar { Button("common.done") { dismiss() } }
+                .navigationBarTitleDisplayMode(.inline)
         }
         .preferredColorScheme(appearance.scheme)
     }

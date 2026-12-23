@@ -27,6 +27,7 @@ struct SelectdApp: App {
     @State private var decisionManager = DecisionManager()
     @State private var trashManager = TrashManager()
     @State private var reviewManager = ReviewRequestManager()
+    @State private var placeNames = PlaceNames()
 
     var body: some Scene {
         WindowGroup {
@@ -37,6 +38,7 @@ struct SelectdApp: App {
                 .environment(decisionManager)
                 .environment(trashManager)
                 .environment(reviewManager)
+                .environment(placeNames)
         }
     }
 }

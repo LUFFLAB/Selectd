@@ -29,6 +29,8 @@ struct PhotoRangeScroll {
 struct PhotoRangeGesture: UIGestureRecognizerRepresentable {
     let ids: [String]
     let pitch: CGFloat
+    /// 줄 높이. 정사각형 칸이 아니면 따로 준다.
+    let rowPitch: CGFloat
     let columns: Int
     @Binding var selection: Set<String>
 
@@ -128,9 +130,9 @@ struct PhotoRangeGesture: UIGestureRecognizerRepresentable {
 
         /// 줄 끝의 빈칸이나 격자 밖에 닿아도 가장 가까운 사진에 붙인다.
         private func index(at point: CGPoint) -> Int? {
-            guard grid.pitch > 0, !grid.ids.isEmpty else { return nil }
+            guard grid.pitch > 0, grid.rowPitch > 0, !grid.ids.isEmpty else { return nil }
             let column = max(0, min(grid.columns - 1, Int(point.x / grid.pitch)))
-            let row = max(0, Int(point.y / grid.pitch))
+            let row = max(0, Int(point.y / grid.rowPitch))
             return min(grid.ids.count - 1, row * grid.columns + column)
         }
 
@@ -160,7 +162,7 @@ struct PhotoRangeGesture: UIGestureRecognizerRepresentable {
 
     func updateUIGestureRecognizer(_ pan: UIPanGestureRecognizer, context: Context) {
         let coordinator = context.coordinator
-        if coordinator.grid.ids != ids || coordinator.grid.pitch != pitch {
+        if coordinator.grid.ids != ids || coordinator.grid.pitch != pitch || coordinator.grid.rowPitch != rowPitch {
             coordinator.finish(cancelled: false)
         }
         coordinator.grid = self

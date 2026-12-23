@@ -1,6 +1,5 @@
-import Foundation
+import SwiftUI
 import Testing
-import UIKit
 @testable import PhotoCleaner
 
 @Suite("손짓과 배치")
@@ -8,36 +7,42 @@ import UIKit
 struct GestureTests {
     private let phone = CGSize(width: 402, height: 640)
 
-    @Test("왼쪽은 버리기, 오른쪽은 남기기, 위는 다음, 아래는 이전이다")
+    @Test("왼쪽은 버리기, 오른쪽은 남기기이고 위아래로 치우치면 아무것도 정하지 않는다")
     func directions() {
-        let result = { (drag: CGSize, axis: SwipeMotion.Axis) in
-            SwipeMotion.result(drag, predicted: drag, axis: axis, in: self.phone)
-        }
-        #expect(result(CGSize(width: -100, height: 20), .horizontal) == .trash)
-        #expect(result(CGSize(width: 100, height: 20), .horizontal) == .keep)
-        #expect(result(CGSize(width: 20, height: -100), .vertical) == .next)
-        #expect(result(CGSize(width: 20, height: 100), .vertical) == .previous)
+        let result = { (drag: CGSize) in SwipeMotion.result(drag, predicted: drag, in: self.phone) }
+        #expect(result(CGSize(width: -100, height: 60)) == .trashed)
+        #expect(result(CGSize(width: 100, height: -60)) == .kept)
+        #expect(result(CGSize(width: 100, height: -260)) == nil)
+        #expect(result(CGSize(width: 0, height: -300)) == nil)
+        #expect(result(CGSize(width: -120, height: 150)) == nil)
+        #expect(result(CGSize(width: -100, height: 110)) == nil)
+    }
+
+    @Test("손이 조금만 떨린 것은 탭으로 보고, 어느 쪽으로든 밀면 사진이 따라온다")
+    func moves() {
+        #expect(!SwipeMotion.moves(CGSize(width: 4, height: 5)))
+        #expect(SwipeMotion.moves(CGSize(width: 5, height: 30)))
+        #expect(SwipeMotion.moves(CGSize(width: -20, height: 3)))
+    }
+
+    @Test("사진 위쪽을 잡으면 미는 쪽으로, 아래쪽을 잡으면 반대쪽으로 기운다")
+    func tilt() {
+        let top = SwipeMotion.tilt(120, anchor: UnitPoint(x: 0.5, y: 0.1), in: phone).degrees
+        #expect(top > 3 && top < 13)
+        #expect(SwipeMotion.tilt(-120, anchor: UnitPoint(x: 0.5, y: 0.1), in: phone).degrees == -top)
+        #expect(SwipeMotion.tilt(120, anchor: UnitPoint(x: 0.5, y: 0.9), in: phone).degrees < 0)
     }
 
     @Test("짧게 튕기면 받고, 짧게 끌거나 되돌아오면 취소한다")
     func flicks() {
         let result = { (moved: CGFloat, thrown: CGFloat) in
-            SwipeMotion.result(CGSize(width: moved, height: 0), predicted: CGSize(width: thrown, height: 0), axis: .horizontal, in: self.phone)
+            SwipeMotion.result(CGSize(width: moved, height: 0), predicted: CGSize(width: thrown, height: 0), in: self.phone)
         }
-        #expect(result(-30, -260) == .trash)
+        #expect(result(-30, -260) == .trashed)
         #expect(result(-30, -60) == nil)
         #expect(result(-12, -400) == nil)
         #expect(result(-120, -20) == nil)
         #expect(result(-120, 60) == nil)
-    }
-
-    @Test("여러 컷 위에서 비스듬히 쓸면 넘기지 않고 고른다")
-    func diagonalSweep() {
-        let diagonal = CGSize(width: 17, height: 20)
-        #expect(SwipeMotion.axis(for: diagonal) == .vertical)
-        #expect(SwipeMotion.axis(for: diagonal, onSheet: true) == .horizontal)
-        #expect(SwipeMotion.axis(for: CGSize(width: 4, height: -40), onSheet: true) == .vertical)
-        #expect(SwipeMotion.axis(for: CGSize(width: 4, height: 5)) == nil)
     }
 
     @Test("작은 화면과 큰 화면 모두 30컷이 겹치지 않고 한 화면에 들어간다",

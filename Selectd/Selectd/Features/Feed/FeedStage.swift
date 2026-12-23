@@ -1,138 +1,92 @@
 import SwiftUI
 
-/// 사진 한 장, 또는 한 장면의 모든 컷
-struct PageView: View {
-    let page: FeedModel.Page
-    let model: FeedModel
+/// 화면을 채우는 사진 한 장. 맨 위에 있는 영상만 재생한다.
+private struct CardView: View {
+    let shot: Shot
     let size: CGSize
-    /// 지금 보는 영상만 재생한다. 앞뒤 장면은 멈춘 그림만 보여 준다.
     var live = false
     var held = false
     var muted = Binding.constant(true)
 
     var body: some View {
-        if let shot = page.single {
-            let rect = shot.rect(in: size)
-            Group {
-                if shot.kind == .video, live {
-                    ClipStage(shot: shot, stage: size, held: held, muted: muted)
-                } else {
-                    ShotImage(id: shot.id, size: .full)
-                        .frame(width: rect.width, height: rect.height)
-                        .position(x: rect.midX, y: rect.midY)
-                }
+        let rect = shot.rect(in: size)
+        ZStack {
+            if shot.kind == .video, live {
+                ClipStage(shot: shot, stage: size, held: held, muted: muted).transition(.identity)
+            } else {
+                ShotImage(id: shot.id, size: .full)
+                    .frame(width: rect.width, height: rect.height)
+                    .position(x: rect.midX, y: rect.midY)
+                    .transition(.identity)
             }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(shot.date?.formatted(date: .abbreviated, time: .shortened) ?? String(localized: "photo.item"))
-            .accessibilityAddTraits(.isImage)
-        } else {
-            let layout = SheetLayout(count: page.shots.count, aspect: SheetLayout.aspect(of: page.shots), in: size)
-            ZStack {
-                ForEach(Array(page.shots.enumerated()), id: \.element.id) { index, shot in
-                    let frame = layout.frames[index]
-                    SheetFrame(shot: shot, size: frame.width > 150 ? .full : .cell,
-                               circled: model.isCircled(shot.id, in: page),
-                               cut: model.cuts.contains(shot.id))
-                        .frame(width: frame.width, height: frame.height)
-                        .position(x: frame.midX, y: frame.midY)
-                        .transition(.asymmetric(
-                            insertion: .scale(scale: 0.6).combined(with: .opacity),
-                            removal: .scale(scale: 0.08).combined(with: .offset(x: 40 - frame.midX, y: size.height + 30 - frame.midY))
-                        ))
-                        .accessibilityAction { model.toggleCircle(shot.id) }
-                }
-            }
-            .animation(.snappy(duration: 0.34), value: page.shots)
         }
+        .frame(width: size.width, height: size.height)
     }
 }
 
-struct SheetFrame: View {
-    let shot: Shot
-    let size: PhotoLibraryService.ImageSize
-    let circled: Bool
-    let cut: Bool
-
-    var body: some View {
-        ShotImage(id: shot.id, size: size)
-            .opacity(cut ? 0.38 : 1)
-            .overlay {
-                GreaseMark(kind: .circle, progress: circled ? 1 : 0, seed: shot.id.greaseSeed)
-                    .opacity(circled ? 1 : 0)
-                    .animation(circled ? .easeOut(duration: 0.3) : .easeIn(duration: 0.1), value: circled)
-            }
-            .overlay {
-                GreaseMark(kind: .cross, progress: cut ? 1 : 0)
-                    .opacity(cut ? 1 : 0)
-                    .animation(cut ? .easeOut(duration: 0.18) : .easeIn(duration: 0.1), value: cut)
-            }
-            .accessibilityElement()
-            .accessibilityLabel(shot.date?.formatted(date: .abbreviated, time: .standard) ?? String(localized: "photo.item"))
-            .accessibilityAddTraits(circled ? [.isImage, .isSelected] : .isImage)
-    }
-}
-
-/// 손에서 놓인 사진. 다음 사진을 기다리게 하지 않고 혼자 날아간다.
-struct Flight: Identifiable {
+/// 손에서 놓인 사진. 놓은 자리와 속도를 이어받아 혼자 날아가므로 다음 사진이 기다리지 않는다.
+private struct Flight: Identifiable {
     let id = UUID()
     let shot: Shot
-    let rect: CGRect
     let from: CGSize
-    let verdict: PhotoDecision
+    let to: CGSize
+    let anchor: UnitPoint
+    /// 남은 거리를 1로 본 처음 속도
+    let speed: Double
 }
 
-struct FlightView: View {
+private struct FlightView: View {
     let flight: Flight
-    let stage: CGSize
+    let size: CGSize
     let done: () -> Void
     @State private var away = false
 
     var body: some View {
-        let trash = CGSize(width: 40 - stage.width / 2, height: stage.height / 2 + 30)
-        let end = flight.verdict == .trashed ? trash
-            : CGSize(width: stage.width * 1.15, height: flight.from.height)
-        ShotImage(id: flight.shot.id, size: flight.rect.width > 150 ? .full : .cell)
-            .overlay {
-                GreaseMark(kind: flight.verdict == .trashed ? .cross : .circle, seed: flight.shot.id.greaseSeed)
-            }
-            .frame(width: flight.rect.width, height: flight.rect.height)
-            .scaleEffect(away && flight.verdict == .trashed ? 0.06 : 1)
-            .opacity(away && flight.verdict == .trashed ? 0.4 : 1)
-            .position(x: flight.rect.midX, y: flight.rect.midY)
-            .offset(away ? end : flight.from)
+        let place = away ? flight.to : flight.from
+        CardView(shot: flight.shot, size: size)
+            .rotationEffect(SwipeMotion.tilt(place.width, anchor: flight.anchor, in: size), anchor: flight.anchor)
+            .offset(place)
             .allowsHitTesting(false)
             .onAppear {
-                withAnimation(.easeIn(duration: flight.verdict == .trashed ? 0.3 : 0.22)) { away = true } completion: { done() }
+                withAnimation(.interpolatingSpring(mass: 1, stiffness: 130, damping: 22, initialVelocity: flight.speed)) { away = true }
+            }
+            .task {
+                try? await Task.sleep(for: .milliseconds(600))
+                done()
             }
     }
 }
 
 struct FeedStage: View {
+    /// 되돌린 사진이 들어올 쪽
+    struct Comeback: Equatable {
+        let id = UUID()
+        let side: CGFloat
+    }
+
     let model: FeedModel
     let active: Bool
-    @Binding var armed: Bool
-    @Binding var thrown: [Shot]
-    /// 사진을 버린 직후에는 휴지통 버튼이 다음 사진을 받지 않는다.
-    @Binding var quietUntil: Date
+    let comeback: Comeback?
     let onPinch: () -> Void
     @Environment(PhotoLibraryService.self) private var photos
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private enum Touch: Equatable {
-        case idle, pending, horizontal, vertical, sweep, look, ignored
-    }
+    private enum Touch: Equatable { case idle, pending, card, look, ignored }
 
     @State private var touch = Touch.idle
     @State private var drag = CGSize.zero
-    @State private var slide: CGFloat = 0
+    @State private var anchor = UnitPoint.top
+    @State private var armed = false
+    /// 손으로 밀 때만 결과를 보여 준다. 되돌아오는 사진에는 붙이지 않는다.
+    @State private var showsEdge = false
+    /// 빠르게 튕겨도 어느 쪽으로 정했는지 보이도록 놓은 뒤 잠깐 남는 색. 왼쪽이 음수다.
+    @State private var glow: CGFloat = 0
     @State private var flights: [Flight] = []
-    @State private var sparks: [(id: UUID, point: CGPoint)] = []
-    @State private var sweep: CutSweep?
-    /// 손을 댔을 때 보던 장면. 그사이 장면이나 든 컷이 바뀌면 그 손짓은 버린다.
-    @State private var began: FeedModel.Page?
-    @State private var look: (point: CGPoint, index: Int)?
+    /// 손을 댔을 때 보던 사진. 그사이 사진이 바뀌면 그 손짓은 버린다.
+    @State private var began: String?
+    @State private var look: CGPoint?
     @State private var hold: Task<Void, Never>?
-    @State private var pinch: CGFloat = 1
+    @State private var zoom: CGFloat = 1
     @State private var pinching = false
     @State private var zoomAnchor = UnitPoint.center
     @State private var held = false
@@ -143,50 +97,13 @@ struct FeedStage: View {
     var body: some View {
         GeometryReader { proxy in
             let size = proxy.size
-            let height = size.height + 24
-            let below = below(size)
             ZStack {
-                if touch == .horizontal, let next = model.upcoming {
-                    let progress = SwipeMotion.progress(drag, .horizontal, in: size)
-                    PageView(page: next, model: model, size: size)
-                        .scaleEffect(0.94 + 0.06 * progress)
-                        .opacity(0.25 + 0.6 * progress)
-                        .id("under-\(next.id)")
-                }
-                if let before = model.preceding {
-                    PageView(page: before, model: model, size: size)
-                        .offset(y: verticalOffset - height)
-                        .id("before-\(before.id)")
-                }
-                current(size)
-                    .offset(x: touch == .horizontal ? drag.width : 0, y: verticalOffset)
-                    .scaleEffect(pinch, anchor: zoomAnchor)
-                if let next = model.upcoming {
-                    PageView(page: next, model: model, size: size)
-                        .opacity(model.position == .end ? 0.45 + 0.55 * min(1, -verticalOffset / 160) : 1)
-                        .offset(y: verticalOffset + below)
-                        .id("next-\(next.id)")
-                    if model.position == .end, let day = model.upcomingDay {
-                        Text(dayTitle(day))
-                            .font(.title3.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                            .padding(.leading, 18)
-                            .offset(y: verticalOffset + size.height - Self.peek - 34)
-                    }
-                } else if model.recapFollows {
-                    RecapView(model: model).offset(y: verticalOffset + height)
-                }
+                deck(size)
                 ForEach(flights) { flight in
-                    FlightView(flight: flight, stage: size) { flights.removeAll { $0.id == flight.id } }
+                    FlightView(flight: flight, size: size) { flights.removeAll { $0.id == flight.id } }
                 }
-                ForEach(sparks, id: \.id) { spark in
-                    KeepSpark(point: spark.point, seed: Int(spark.point.x)) { sparks.removeAll { $0.id == spark.id } }
-                }
-                if let look, let page = model.page, page.single == nil, page.shots.indices.contains(look.index) {
-                    LookView(page: page, index: look.index, model: model, size: size)
-                        .transition(.opacity.animation(.easeOut(duration: 0.1)))
-                }
+                SwipeWash(left: true, reach: max(showsEdge ? -drag.width / size.width : 0, -glow), armed: armed, width: size.width)
+                SwipeWash(left: false, reach: max(showsEdge ? drag.width / size.width : 0, glow), armed: armed, width: size.width)
             }
             .frame(width: size.width, height: size.height)
             .contentShape(Rectangle())
@@ -199,49 +116,34 @@ struct FeedStage: View {
             .onChange(of: magnifying) { _, on in
                 if !on { Task { if !magnifying, pinching { endPinch() } } }
             }
-            .onChange(of: model.position) { _, _ in drag = .zero }
-            .onChange(of: thrown) { _, shots in
-                guard !shots.isEmpty, let page = model.page else { return }
-                thrown = []
-                let frames = page.single.map { [$0.rect(in: size)] } ?? layout(page, size).frames
-                model.trash(shots.map(\.id))
-                // 정하지 않은 컷이 남은 장면은 제자리에서 다시 모인다.
-                guard model.page?.id != page.id || model.isFinished else { return }
-                flights += zip(page.shots, frames).filter { shots.contains($0.0) }.map {
-                    Flight(shot: $0.0, rect: $0.1, from: .zero, verdict: .trashed)
-                }
+            .onChange(of: comeback) { _, comeback in
+                if let comeback { enter(from: comeback.side, in: size) }
             }
+            .task(id: active) { await nudge() }
         }
-        .clipped()
     }
 
-    /// 하루 끝에서 아래쪽에 미리 보이는 다음 날의 높이
-    private static let peek: CGFloat = 96
+    private func progress(_ size: CGSize) -> CGFloat { SwipeMotion.progress(drag, in: size) }
 
-    /// 다음 장면이 기다리는 자리
-    private func below(_ size: CGSize) -> CGFloat {
-        guard model.position == .end, let next = model.upcoming else { return size.height + 24 }
-        let top = next.single?.rect(in: size).minY ?? layout(next, size).frames.first?.minY ?? 0
-        return size.height - Self.peek - top
-    }
-
-    private var verticalOffset: CGFloat { slide + (touch == .vertical ? drag.height : 0) }
-
-    @ViewBuilder
-    private func current(_ size: CGSize) -> some View {
-        if let page = model.page {
-            PageView(page: page, model: model, size: size, live: active, held: held, muted: $muted)
-                .overlay {
-                    if touch == .horizontal, let shot = page.single {
-                        let rect = shot.rect(in: size)
-                        GreaseMark(kind: drag.width < 0 ? .cross : .circle,
-                                   progress: SwipeMotion.progress(drag, .horizontal, in: size), seed: shot.id.greaseSeed)
-                            .frame(width: rect.width, height: rect.height)
-                    }
-                }
-                .id(page.id)
-        } else {
-            RecapView(model: model).padding(.bottom, model.upcoming == nil ? 0 : Self.peek + 40)
+    /// 다음 사진은 뒤에 깔려 있다가 앞 사진이 비켜난 만큼 밝아지고 커진다.
+    private func deck(_ size: CGSize) -> some View {
+        let current = model.current
+        let shots = [model.upcoming, current].compactMap { $0 }
+        let lift = min(1, abs(drag.width) / (size.width * 0.5))
+        return ForEach(shots) { shot in
+            let top = shot == current
+            CardView(shot: shot, size: size, live: top && active, held: held, muted: $muted)
+                .scaleEffect(top ? zoom : 0.9 + 0.05 * lift, anchor: top ? zoomAnchor : .center)
+                .opacity(top ? 1 : min(1, lift * 2.4))
+                .rotationEffect(top ? SwipeMotion.tilt(drag.width, anchor: anchor, in: size) : .zero, anchor: anchor)
+                .offset(top ? drag : .zero)
+                .transition(.identity)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(shot.date?.formatted(date: .abbreviated, time: .shortened) ?? String(localized: "photo.item"))
+                .accessibilityAddTraits(.isImage)
+                .accessibilityAction(named: "library.keep") { send(.kept, in: size) }
+                .accessibilityAction(named: "common.delete") { send(.trashed, in: size) }
+                .accessibilityHidden(!top)
         }
     }
 
@@ -258,156 +160,153 @@ struct FeedStage: View {
         guard !pinching else { return }
         if touch == .idle {
             touch = .pending
-            began = model.page
+            began = model.current?.id
             beginHold(at: value.startLocation, in: size)
         }
-        if model.page != began, touch != .ignored {
+        if model.current?.id != began, touch != .ignored {
             cancel()
             touch = .ignored
         }
-        if touch == .pending, let axis = SwipeMotion.axis(for: value.translation, onSheet: model.page.map { $0.single == nil } ?? false) {
+        if touch == .pending, SwipeMotion.moves(value.translation) {
             hold?.cancel()
-            if axis == .vertical {
-                touch = .vertical
-            } else if let page = model.page, page.single != nil {
-                touch = .horizontal
-            } else if model.page != nil {
-                touch = .sweep
-                beginSweep(at: value.startLocation, in: size)
-            } else {
-                touch = .ignored
-            }
+            anchor = UnitPoint(x: value.startLocation.x / size.width, y: value.startLocation.y / size.height)
+            touch = .card
+            showsEdge = true
         }
         switch touch {
-        case .horizontal:
+        case .card:
             drag = value.translation
-            let ready = SwipeMotion.progress(drag, .horizontal, in: size) >= 1 && drag.width < 0
+            // 경계에서 손이 떨려도 진동이 되풀이되지 않게 풀리는 자리를 더 안쪽에 둔다.
+            let ready = progress(size) >= (armed ? 0.78 : 1)
             if ready != armed {
                 armed = ready
-                Haptic.armed.play()
+                if ready { Haptic.armed.play() }
             }
-        case .vertical:
-            // 갈 곳이 없으면 끝에서 버틴다.
-            let blocked = value.translation.height > 0 && !model.hasPrevious
-            drag = CGSize(width: 0, height: value.translation.height * (blocked ? 0.22 : 1))
-        case .sweep: extendSweep(to: value.location, in: size)
-        case .look: moveLook(to: value.location)
+        case .look:
+            moveLook(to: value.location, in: size)
         default: break
         }
     }
 
     private func ended(_ value: DragGesture.Value, in size: CGSize) {
         hold?.cancel()
-        let finished = touch
-        guard !pinching, model.page == began else {
+        guard !pinching, model.current?.id == began else {
             cancel()
             return
         }
-        switch finished {
+        switch touch {
         case .pending: tap(at: value.location, in: size)
-        case .horizontal:
-            settle(SwipeMotion.result(value.translation, predicted: value.predictedEndTranslation, axis: .horizontal, in: size), in: size)
-        case .vertical:
-            settle(SwipeMotion.result(value.translation, predicted: value.predictedEndTranslation, axis: .vertical, in: size), in: size)
+        case .card:
+            if let decision = SwipeMotion.result(value.translation, predicted: value.predictedEndTranslation, in: size) {
+                send(decision, velocity: value.velocity, in: size)
+            } else {
+                settle(value.velocity)
+            }
         case .look: endLook()
         default: break
         }
-        if touch == finished { touch = .idle }
-        sweep = nil
+        touch = .idle
         armed = false
     }
 
     private func cancel() {
         hold?.cancel()
         if touch == .look { endLook() }
-        // 끝까지 쓸지 않은 표시는 없던 일로 한다.
-        if let sweep, model.page?.id == began?.id { model.mark(sweep.initial) }
-        withAnimation(.snappy(duration: 0.25)) {
-            drag = .zero
-            touch = .idle
-        }
-        sweep = nil
+        settle(.zero)
+        touch = .idle
         armed = false
     }
 
+    /// 덜 민 사진은 살짝 지나쳤다가 제자리에 붙는다.
+    private func settle(_ velocity: CGSize) {
+        guard drag != .zero else { return }
+        let distance = -drag.width
+        let speed = abs(distance) > 8 ? max(-12, min(12, velocity.width / distance)) : 0
+        withAnimation(reduceMotion ? .easeOut(duration: 0.15)
+            : .interpolatingSpring(mass: 1, stiffness: 320, damping: 21, initialVelocity: speed)) {
+            drag = .zero
+        }
+    }
+
     private func tap(at point: CGPoint, in size: CGSize) {
-        guard let page = model.page else {
-            point.x < size.width * 0.28 ? model.previous() : model.next()
-            Haptic.pass.play()
+        guard point.x < size.width * 0.28 else {
+            anchor = UnitPoint(x: 0.5, y: 0.2)
+            send(.kept, in: size)
             return
         }
-        if page.single != nil {
-            if point.x < size.width * 0.28 {
-                guard model.hasPrevious else { return }
-                model.previous()
-            } else {
-                model.pass()
-                sparks.append((UUID(), point))
-            }
-            Haptic.pass.play()
-        } else if let index = layout(page, size).index(at: point) {
-            model.toggleCircle(page.shots[index].id)
-            Haptic.circle.play()
-        }
-    }
-
-    private func settle(_ result: SwipeMotion.Result?, in size: CGSize) {
-        guard let result else {
-            withAnimation(.snappy(duration: 0.28)) { drag = .zero }
+        guard model.hasPrevious else {
+            settle(.zero)
             return
         }
-        switch result {
-        case .trash, .keep:
-            // 아직 받지 못해 보이지 않는 사진은 버리지 않는다.
-            guard let shot = model.page?.single, result == .keep || photos.seen.contains(shot.id) else {
-                withAnimation(.snappy(duration: 0.28)) { drag = .zero }
-                return
-            }
-            flights.append(Flight(shot: shot, rect: shot.rect(in: size), from: drag,
-                                  verdict: result == .trash ? .trashed : .kept))
-            touch = .idle
-            drag = .zero
-            if result == .trash {
-                quietUntil = .now.addingTimeInterval(0.35)
-                Haptic.drop.play()
-                model.trash([shot.id])
-            } else {
-                Haptic.circle.play()
-                model.pass()
-            }
-        case .next, .previous:
-            guard result == .next || model.hasPrevious else {
-                withAnimation(.snappy(duration: 0.28)) { drag = .zero }
-                return
-            }
-            let height = size.height + 24
-            let from = drag.height + (result == .next ? below(size) : -height)
-            touch = .idle
-            drag = .zero
-            result == .next ? model.pass() : model.previous()
-            Haptic.pass.play()
-            guard !reduceMotion else { return }
-            slide = from
-            withAnimation(.snappy(duration: 0.3, extraBounce: 0)) { slide = 0 }
+        model.previous()
+        Haptic.pass.play()
+        enter(from: 1, in: size)
+    }
+
+    /// 버리면 왼쪽, 남기면 오른쪽으로 나간다. 저장하지 못하면 제자리로 돌아온다.
+    private func send(_ decision: PhotoDecision, velocity: CGSize = .zero, in size: CGSize) {
+        // 아직 받지 못해 보이지 않는 사진은 버리지 않는다.
+        guard let shot = model.current, decision == .kept || photos.seen.contains(shot.id) else {
+            settle(velocity)
+            return
+        }
+        let side: CGFloat = decision == .trashed ? -1 : 1
+        let from = drag
+        let ran = armed
+        var moved = false
+        withAnimation(reduceMotion ? .easeOut(duration: 0.12) : .spring(duration: 0.38, bounce: 0.3)) {
+            moved = decision == .trashed ? model.trash() : model.pass()
+            if moved { drag = .zero }
+        }
+        guard moved else {
+            settle(velocity)
+            return
+        }
+        // 기준을 넘을 때 이미 울렸으면 놓을 때는 울리지 않는다.
+        if !ran { (decision == .trashed ? Haptic.drop : .pass).play() }
+        if velocity != .zero || decision == .trashed {
+            glow = side * max(0.45, min(1, abs(from.width) / size.width))
+            withAnimation(.easeOut(duration: 0.45)) { glow = 0 }
+        }
+        guard !reduceMotion else { return }
+        let reach = size.width * 1.55 - side * from.width
+        let speed = min(3600, max(1100, side * velocity.width))
+        let slope = velocity == .zero ? -0.06 : max(-0.7, min(0.7, velocity.height / max(300, abs(velocity.width))))
+        flights.append(Flight(shot: shot, from: from,
+                              to: CGSize(width: side * size.width * 1.55, height: from.height + slope * reach),
+                              anchor: anchor, speed: speed / reach))
+    }
+
+    /// 나갔던 쪽에서 돌아와 자리를 잡는다.
+    private func enter(from side: CGFloat, in size: CGSize) {
+        guard !reduceMotion else { return }
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) {
+            showsEdge = false
+            anchor = UnitPoint(x: 0.5, y: 0.2)
+            drag = CGSize(width: side * size.width * 1.15, height: -20)
+        }
+        Task {
+            try? await Task.sleep(for: .milliseconds(17))
+            guard touch == .idle || touch == .pending else { return }
+            withAnimation(.spring(duration: 0.42, bounce: 0.24)) { drag = .zero }
         }
     }
 
-    // MARK: - 쓸어서 버릴 컷 표시하기
-
-    private func layout(_ page: FeedModel.Page, _ size: CGSize) -> SheetLayout {
-        SheetLayout(count: page.shots.count, aspect: SheetLayout.aspect(of: page.shots), in: size)
-    }
-
-    private func beginSweep(at point: CGPoint, in size: CGSize) {
-        guard let page = model.page, let start = layout(page, size).nearest(to: point) else { return }
-        sweep = CutSweep(start: start, initial: model.cuts)
-    }
-
-    private func extendSweep(to point: CGPoint, in size: CGSize) {
-        guard let sweep, let page = model.page, let end = layout(page, size).nearest(to: point) else { return }
-        let before = model.cuts
-        model.mark(sweep.marks(through: end, in: page.shots.map(\.id)))
-        if model.cuts != before { Haptic.cut.play() }
+    /// 처음 한 번, 사진이 좌우로 살짝 움직이며 버리기와 남기기를 보여 준다. 손을 대면 멈춘다.
+    private func nudge() async {
+        let key = "deck_nudged"
+        guard active, !reduceMotion, !UserDefaults.standard.bool(forKey: key) else { return }
+        try? await Task.sleep(for: .milliseconds(700))
+        for x in [-80, 80, 0] as [CGFloat] {
+            if Task.isCancelled { settle(.zero) }
+            guard !Task.isCancelled, touch == .idle, let shot = model.current, photos.seen.contains(shot.id) else { return }
+            UserDefaults.standard.set(true, forKey: key)
+            showsEdge = true
+            withAnimation(.spring(duration: 0.55, bounce: 0.2)) { drag = CGSize(width: x, height: 0) }
+            try? await Task.sleep(for: .milliseconds(720))
+        }
     }
 
     // MARK: - 누르고 크게 보기
@@ -416,52 +315,34 @@ struct FeedStage: View {
         hold?.cancel()
         hold = Task {
             try? await Task.sleep(for: .milliseconds(240))
-            guard !Task.isCancelled, touch == .pending, let page = model.page else { return }
-            if let shot = page.single {
-                if shot.kind == .video {
-                    held = true
-                } else {
-                    let rect = shot.rect(in: size)
-                    zoomAnchor = UnitPoint(x: min(rect.maxX, max(rect.minX, point.x)) / size.width,
-                                           y: min(rect.maxY, max(rect.minY, point.y)) / size.height)
-                    withAnimation(.snappy(duration: 0.24)) { pinch = 2.6 }
-                }
-                look = (point, 0)
-            } else if let index = layout(page, size).index(at: point) {
-                look = (point, index)
+            guard !Task.isCancelled, touch == .pending, let shot = model.current else { return }
+            if shot.kind == .video {
+                held = true
             } else {
-                return
+                let rect = shot.rect(in: size)
+                zoomAnchor = UnitPoint(x: min(rect.maxX, max(rect.minX, point.x)) / size.width,
+                                       y: min(rect.maxY, max(rect.minY, point.y)) / size.height)
+                withAnimation(.snappy(duration: 0.24)) { zoom = 2.6 }
             }
-            stageSize = size
+            settle(.zero)
+            look = point
             touch = .look
-            Haptic.circle.play()
+            Haptic.check.play()
         }
     }
 
-    @State private var stageSize = CGSize.zero
-
-    private func moveLook(to point: CGPoint) {
-        guard let current = look, let page = model.page else { return }
-        if let shot = page.single {
-            guard shot.kind != .video else { return }
-            // 손가락을 옮기면 그쪽이 보이도록 확대한 자리를 따라 옮긴다.
-            let x = zoomAnchor.x + (point.x - current.point.x) / stageSize.width * 1.6
-            let y = zoomAnchor.y + (point.y - current.point.y) / stageSize.height * 1.6
-            zoomAnchor = UnitPoint(x: min(1, max(0, x)), y: min(1, max(0, y)))
-            look = (point, 0)
-        } else {
-            let step = Int(((point.x - current.point.x) / 26).rounded(.towardZero))
-            guard step != 0 else { return }
-            let index = min(page.shots.count - 1, max(0, current.index + step))
-            look = (CGPoint(x: current.point.x + CGFloat(step) * 26, y: point.y), index)
-            if index != current.index { Haptic.cut.play() }
-        }
+    /// 손가락을 옮기면 그쪽이 보이도록 확대한 자리를 따라 옮긴다.
+    private func moveLook(to point: CGPoint, in size: CGSize) {
+        guard let last = look, !held else { return }
+        zoomAnchor = UnitPoint(x: min(1, max(0, zoomAnchor.x + (point.x - last.x) / size.width * 1.6)),
+                               y: min(1, max(0, zoomAnchor.y + (point.y - last.y) / size.height * 1.6)))
+        look = point
     }
 
     private func endLook() {
         look = nil
         held = false
-        withAnimation(.snappy(duration: 0.24)) { pinch = 1 }
+        withAnimation(.snappy(duration: 0.24)) { zoom = 1 }
     }
 
     // MARK: - 두 손가락
@@ -476,8 +357,7 @@ struct FeedStage: View {
                     touch = .ignored
                     zoomAnchor = value.magnification < 1 ? .center : value.startAnchor
                 }
-                let single = model.page?.single != nil
-                pinch = min(5, max(0.5, value.magnification < 1 || single ? value.magnification : 1))
+                zoom = min(5, max(0.5, value.magnification))
             }
             .onEnded { value in
                 if value.magnification < 0.8 { onPinch() }
@@ -489,88 +369,41 @@ struct FeedStage: View {
         pinching = false
         // 먼저 뗀 손가락 뒤에 남은 손가락이 새 손짓을 시작하지 않게 한다.
         touch = touching ? .ignored : .idle
-        withAnimation(.snappy(duration: 0.28)) { pinch = 1 }
+        withAnimation(.snappy(duration: 0.28)) { zoom = 1 }
     }
 }
 
-/// 손가락을 옆으로 옮기면 같은 크기와 자리에서 앞뒤 컷이 바뀐다.
-private struct LookView: View {
-    let page: FeedModel.Page
-    let index: Int
-    let model: FeedModel
-    let size: CGSize
+/// 미는 쪽 화면에 색이 번진다. 멀리 밀수록 넓고 진해지고, 놓으면 그대로 될 만큼 밀었을 때 표시가 커진다.
+private struct SwipeWash: View {
+    let left: Bool
+    /// 화면 너비에 견준 거리
+    let reach: CGFloat
+    let armed: Bool
+    let width: CGFloat
 
     var body: some View {
-        let shot = page.shots[index]
-        let rect = shot.rect(in: size)
-        ZStack {
-            Color.black
-            ShotImage(id: shot.id, size: .full)
-                .overlay {
-                    if model.isCircled(shot.id, in: page) {
-                        GreaseMark(kind: .circle, seed: shot.id.greaseSeed)
-                    } else if model.cuts.contains(shot.id) {
-                        GreaseMark(kind: .cross)
-                    }
-                }
-                .frame(width: rect.width, height: rect.height)
-                .position(x: rect.midX, y: rect.midY)
+        let on = min(1, max(0, reach) / 0.45)
+        let color: Color = left ? .red : .green
+        let full = armed && reach > 0
+        ZStack(alignment: left ? .leading : .trailing) {
+            LinearGradient(stops: [.init(color: color.opacity(0.92), location: 0), .init(color: color.opacity(0.5), location: 0.4),
+                                   .init(color: color.opacity(0), location: 1)],
+                           startPoint: left ? .leading : .trailing, endPoint: left ? .trailing : .leading)
+                .frame(width: width * (0.35 + 0.65 * on))
+                // 위아래 버튼 뒤까지 끊기지 않고 이어진다.
+                .padding(.vertical, -240)
+            Image(systemName: left ? "trash.fill" : "checkmark")
+                .font(.system(size: 34, weight: .bold))
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.25), radius: 6)
+                .scaleEffect(full ? 1.3 : 0.75 + 0.25 * on)
+                .animation(.spring(duration: 0.26, bounce: 0.5), value: full)
+                .padding(.horizontal, 30)
+                .offset(x: (left ? -1 : 1) * 60 * (1 - on))
         }
-        .overlay(alignment: .bottom) {
-            HStack(spacing: 3) {
-                ForEach(page.shots.indices, id: \.self) { item in
-                    Capsule().fill(item == index ? Color.white : .white.opacity(0.3))
-                        .frame(maxWidth: 14, maxHeight: 3)
-                }
-            }
-            .padding(.horizontal, 24)
-            .padding(.bottom, 10)
-        }
+        .opacity(on)
+        .frame(maxWidth: .infinity, alignment: left ? .leading : .trailing)
         .allowsHitTesting(false)
-    }
-}
-
-/// 탭해서 남긴 자리에 스치는 색연필 자국
-private struct KeepSpark: View {
-    let point: CGPoint
-    let seed: Int
-    let done: () -> Void
-    @State private var drawn = false
-    @State private var gone = false
-
-    var body: some View {
-        GreaseMark(kind: .circle, progress: drawn ? 1 : 0, seed: seed)
-            .frame(width: 66, height: 66)
-            .opacity(gone ? 0 : 1)
-            .position(point)
-            .allowsHitTesting(false)
-            .onAppear {
-                withAnimation(.easeOut(duration: 0.2)) { drawn = true }
-                withAnimation(.easeIn(duration: 0.16).delay(0.24)) { gone = true } completion: { done() }
-            }
-    }
-}
-
-/// 하루가 끝나면 남긴 사진이 한 판으로 모인다.
-struct RecapView: View {
-    let model: FeedModel
-
-    var body: some View {
-        GeometryReader { proxy in
-            let shots = Array(model.kept.prefix(240))
-            let area = CGSize(width: proxy.size.width - 24, height: proxy.size.height - 24)
-            let layout = SheetLayout(count: shots.count, aspect: 1, in: area, gap: 2)
-            ZStack {
-                ForEach(Array(shots.enumerated()), id: \.element.id) { index, shot in
-                    let frame = layout.frames[index]
-                    ShotImage(id: shot.id, size: frame.width > 60 ? .cell : .strip, fill: true)
-                        .frame(width: frame.width, height: frame.height)
-                        .position(x: frame.midX + 12, y: frame.midY + 12)
-                }
-            }
-            .frame(width: proxy.size.width, height: proxy.size.height)
-        }
-        .accessibilityElement()
-        .accessibilityLabel("library.kept")
+        .accessibilityHidden(true)
     }
 }

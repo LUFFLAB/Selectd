@@ -1,25 +1,23 @@
 import Photos
-import StoreKit
 import SwiftUI
 
 struct FeedView: View {
     let model: FeedModel
     let active: Bool
     let onStage: (CGRect) -> Void
-    let openGrid: () -> Void
-    let openCalendar: () -> Void
+    let openGrid: (FeedModel.Burst?) -> Void
+    let trashed: Int
+    let home: () -> Void
+    let openTrash: () -> Void
 
     @Environment(PhotoLibraryService.self) private var photos
     @Environment(ReviewRequestManager.self) private var reviews
-    @Environment(\.requestReview) private var requestReview
-    @State private var armed = false
-    /// 휴지통을 눌러 버린 사진. 왼쪽으로 밀었을 때와 똑같이 날아간다.
-    @State private var thrown: [Shot] = []
+    @Environment(PlaceNames.self) private var names
+    @State private var comeback: FeedStage.Comeback?
     @State private var adding: AlbumTarget?
     @State private var sharing: ShareItems?
     @State private var preparing = false
     @State private var error: String?
-    @State private var quietUntil = Date.distantPast
     @State private var added: AlbumAddition?
 
     struct AlbumTarget: Identifiable {
@@ -30,33 +28,27 @@ struct FeedView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            if let years = model.yearsAgo {
-                Text(yearsAgo(years))
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.white.opacity(0.6))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.leading, 18)
-                    .frame(height: 22, alignment: .top)
-            }
-            FeedStage(model: model, active: active && adding == nil && sharing == nil, armed: $armed, thrown: $thrown,
-                      quietUntil: $quietUntil, onPinch: openGrid)
+            FeedStage(model: model, active: active && adding == nil && sharing == nil, comeback: comeback, onPinch: { openGrid(nil) })
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { onStage($0) }
-                .overlay(alignment: .bottom) { albumReceipt }
+                .overlay(alignment: .bottom) {
+                    VStack(spacing: 0) {
+                        burstButton
+                        albumReceipt
+                    }
+                }
+                .zIndex(1)
             footer
         }
-        .background(Color.black.ignoresSafeArea())
         .environment(\.colorScheme, .dark)
-        .onChange(of: model.position, initial: true) { _, _ in warm() }
-        .onChange(of: model.position) { _, position in
-            reviews.recordSwipe()
-            if position == .end, reviews.shouldRequestReview {
-                requestReview()
-                reviews.didRequestReview()
-            }
+        .onChange(of: model.shotID, initial: true) { _, _ in
+            photos.warm(model.nearby.map(\.id), .full)
+            if active { fetchAhead() }
         }
+        .onChange(of: active) { _, on in if on { fetchAhead() } }
+        .onChange(of: model.shotID) { _, _ in reviews.recordSwipe() }
         .sheet(item: $adding) { target in
             AlbumPickerSheet(assets: target.assets) { addition in
-                Haptic.circle.play()
+                Haptic.check.play()
                 withAnimation(.snappy) { added = addition }
             }
             .presentationBackground(Color.canvas)
@@ -65,69 +57,49 @@ struct FeedView: View {
         .photoError($error)
     }
 
-    /// 앞으로 볼 다섯 장면을 미리 읽어 연달아 탭해도 빈 화면이 나오지 않게 한다.
-    private func warm() {
-        let (pages, here) = model.nearby(5)
-        let near = pages.dropFirst(max(0, here - 1))
-        photos.warm(near.filter { $0.shots.count <= 4 }.flatMap { $0.shots.map(\.id) }, .full)
-        photos.warm(near.filter { $0.shots.count > 2 }.flatMap { $0.shots.map(\.id) }, .cell)
+    /// 바로 다음 몇 장은 이미 읽는 중이므로 그 뒤부터 받아 둔다.
+    private func fetchAhead() {
+        let near = Set(model.nearby.map(\.id))
+        photos.fetchAhead(model.queue(30).map(\.id).filter { !near.contains($0) })
     }
 
     // MARK: - 위
 
     private var header: some View {
-        HStack(spacing: 10) {
-            Button(action: openCalendar) {
-                HStack(spacing: 6) {
-                    title.font(.title3.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
-                    Image(systemName: "chevron.down").font(.footnote.weight(.bold)).foregroundStyle(.white.opacity(0.55))
-                }
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint("calendar.title")
-            Spacer(minLength: 0)
-            if model.position != .end { gridButton }
-            menu
-        }
-        .foregroundStyle(.white)
-        .padding(.leading, 18)
-        .padding(.trailing, 12)
-        .frame(height: 52)
-    }
-
-    private var gridButton: some View {
-        Button(action: openGrid) {
-            HStack(spacing: 6) {
-                Image(systemName: "square.grid.3x3.fill").font(.footnote)
-                Text(model.remaining, format: .number)
-                    .font(.subheadline.weight(.semibold).monospacedDigit())
+        ZStack {
+            VStack(spacing: 1) {
+                Text(model.roll.map { rollTitle($0, in: model.index, names: names) } ?? "").font(.headline).lineLimit(1)
+                Text(subtitle)
+                    .font(.footnote.weight(.medium).monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.6))
                     .contentTransition(.numericText(countsDown: true))
                     .animation(.snappy(duration: 0.2), value: model.remaining)
             }
-            .padding(.horizontal, 14)
-            .frame(height: 40)
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: Capsule())
-        .accessibilityLabel("moments.grid")
-        .accessibilityValue("\(model.remaining)")
-    }
-
-    @ViewBuilder
-    private var title: some View {
-        switch model.roll?.id {
-        case Roll.screenshotsID: Text("sort.screenshots")
-        case Roll.videosID: Text("media.videos")
-        default:
-            if let day = model.roll?.day {
-                Text(dayTitle(day))
-            } else {
-                Text("photo.item")
+            .accessibilityElement(children: .combine)
+            HStack(spacing: 8) {
+                round("moments.grid", "square.grid.3x3") { openGrid(nil) }
+                Spacer(minLength: 0)
+                menu
             }
         }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 12)
+        .frame(height: 56)
+    }
+
+    private var subtitle: String {
+        [model.yearsAgo.map(yearsAgo), model.roll.map { photosLeft(model.remaining, in: $0) }].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private func round(_ title: LocalizedStringKey, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.body.weight(.semibold))
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: Circle())
+        .accessibilityLabel(title)
     }
 
     private var menu: some View {
@@ -160,7 +132,7 @@ struct FeedView: View {
                     Image(systemName: "ellipsis").font(.body.weight(.semibold))
                 }
             }
-            .frame(width: 40, height: 40)
+            .frame(width: 44, height: 44)
             .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -169,13 +141,7 @@ struct FeedView: View {
         .accessibilityLabel("common.more")
     }
 
-    /// 한 장이면 그 사진, 장면이면 동그라미 친 컷
-    private var subjects: [String] {
-        guard let page = model.page else { return model.kept.map(\.id) }
-        guard page.single == nil else { return page.shots.map(\.id) }
-        let circled = page.shots.map(\.id).filter { model.isCircled($0, in: page) }
-        return circled.isEmpty ? page.shots.map(\.id) : circled
-    }
+    private var subjects: [String] { model.current.map { [$0.id] } ?? [] }
 
     @ViewBuilder
     private var albumReceipt: some View {
@@ -207,111 +173,120 @@ struct FeedView: View {
 
     // MARK: - 아래
 
-    private var footer: some View {
-        let isSheet = model.page != nil && model.page?.single == nil
-        return HStack(spacing: 10) {
-            trashButton
-                .opacity(model.position == .end ? 0 : 1)
-            // 자리를 비워 두어 필름과 버튼이 움직이지 않게 한다.
-            Button(action: undo) {
-                Image(systemName: "arrow.uturn.backward")
-                    .font(.title3.weight(.medium))
-                    .foregroundStyle(.white)
-                    .frame(width: 44, height: 48)
-                    .contentShape(Rectangle())
+    /// 이어 찍은 사진일 때만 보인다. 누르기 전에는 다른 사진과 똑같이 한 장씩 넘어간다.
+    @ViewBuilder
+    private var burstButton: some View {
+        if let burst = model.burst {
+            Button { openGrid(burst) } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: "photo.stack").font(.footnote.weight(.semibold))
+                    Text(photoCount(burst.shots.count)).font(.subheadline.weight(.semibold).monospacedDigit())
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 16)
+                .frame(height: 44)
+                .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            .opacity(canUndo ? 1 : 0)
-            .disabled(!canUndo)
-            .accessibilityLabel("home.action.undo")
-
-            FilmStrip(model: model).frame(height: 54)
-
-            if isSheet || model.position == .end {
-                Button {
-                    model.pass()
-                    Haptic.pass.play()
-                } label: {
-                    Image(systemName: "arrow.right")
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 48, height: 48)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: Circle())
-                .accessibilityLabel("feed.next")
-            }
+            .glassEffect(.regular.interactive(), in: Capsule())
+            .padding(.bottom, 8)
         }
-        .padding(.horizontal, 14)
-        .frame(height: 66)
     }
 
-    private var canUndo: Bool { model.decisions.lastChange != nil }
-
-    /// 숫자는 언제나 사진에 그려진 X, 또는 누르면 그려질 X의 개수다.
-    private var trashButton: some View {
-        let marked = model.dropping.count
-        let count = marked > 0 ? marked : model.crossable
-        let hot = armed || marked > 0
-        return Button(action: drop) {
-            Group {
-                if marked == 0, count > 0 {
-                    GreaseCross().stroke(Color.cut, style: StrokeStyle(lineWidth: 3.2, lineCap: .round)).frame(width: 18, height: 18)
-                } else {
-                    Image(systemName: hot ? "trash.fill" : "trash").font(.title3.weight(.medium))
-                }
+    /// 정리하는 동안 접힌 메뉴. 홈과 휴지통은 메뉴에 있던 자리 그대로 두 끝에 남는다.
+    private var footer: some View {
+        ZStack {
+            UndoButton {
+                guard let change = withAnimation(.snappy(duration: 0.3), { model.undo() }) else { return }
+                comeback = .init(side: change.marks.first?.decision == .trashed ? -1 : 1)
             }
-            .foregroundStyle(.white)
-            .frame(width: 48, height: 48)
-            .contentShape(Circle())
+            .opacity(model.decisions.lastChange == nil ? 0 : 1)
+            .disabled(model.decisions.lastChange == nil)
+            HStack {
+                corner("tab.home", "house.fill", action: home)
+                Spacer()
+                corner("tab.trash", "trash.fill", action: openTrash)
+                    .overlay(alignment: .topTrailing) {
+                        if trashed > 0 {
+                            Text(trashed, format: .number)
+                                .font(.caption.monospacedDigit()).foregroundStyle(.white)
+                                .contentTransition(.numericText())
+                                .animation(.snappy(duration: 0.2), value: trashed)
+                                .padding(.horizontal, 6).frame(minWidth: 20, minHeight: 20)
+                                .background(.red, in: Capsule())
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .accessibilityValue(trashed.formatted())
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 21)
+        .frame(height: 72)
+    }
+
+    private func corner(_ title: LocalizedStringKey, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.title3).frame(width: 58, height: 58).contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .glassEffect(hot ? .regular.tint(.cut).interactive() : .regular.interactive(), in: Circle())
-        .overlay(alignment: .topTrailing) {
-            if count > 0 {
-                Text(count, format: .number)
-                    .font(.footnote.weight(.bold).monospacedDigit())
-                    .foregroundStyle(.black)
-                    .contentTransition(.numericText())
-                    .padding(.horizontal, 6)
-                    .frame(minWidth: 21, minHeight: 21)
-                    .background(.white, in: Capsule())
-                    .offset(x: 7, y: -5)
-                    .allowsHitTesting(false)
-            }
-        }
-        .scaleEffect(armed ? 1.18 : 1)
-        .animation(.snappy(duration: 0.18), value: armed)
-        .animation(.snappy(duration: 0.2), value: count)
-        .disabled(!model.canDrop)
-        .accessibilityLabel("common.delete")
-        .accessibilityValue(count > 0 ? "\(count)" : "")
+        .glassEffect(.regular.interactive(), in: Circle())
+        .accessibilityLabel(title)
     }
+}
 
-    private func drop() {
-        // 연달아 누른 손가락이 아직 보지 못한 다음 사진까지 버리지 않게 한다.
-        guard let page = model.page, Date.now >= quietUntil else { return }
-        if let shot = page.single {
-            guard photos.seen.contains(shot.id) else { return }
-            quietUntil = .now.addingTimeInterval(0.35)
-            Haptic.drop.play()
-            thrown = [shot]
-        } else if model.dropping.isEmpty {
-            quietUntil = .now.addingTimeInterval(0.35)
-            model.dropMarked()
-            Haptic.cut.play()
-        } else {
-            quietUntil = .now.addingTimeInterval(0.8)
-            Haptic.drop.play()
-            thrown = page.shots.filter { model.cuts.contains($0.id) }
-        }
-    }
+/// 정리 화면과 격자에서 같은 자리에 놓는 되돌리기
+struct UndoButton: View {
+    let action: () -> Void
 
-    private func undo() {
-        withAnimation(.snappy(duration: 0.3)) { _ = model.undo() }
-        Haptic.undo.play()
+    var body: some View {
+        Button {
+            action()
+            Haptic.undo.play()
+        } label: {
+            Image(systemName: "arrow.uturn.backward").font(.title3.weight(.semibold))
+                .frame(width: 50, height: 50)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: Circle())
+        .accessibilityLabel("home.action.undo")
     }
+}
+
+/// 이름을 아직 모르는 곳은 날짜로 부른다.
+@MainActor
+func rollTitle(_ roll: Roll, in index: RollIndex, names: PlaceNames) -> String {
+    if let day = roll.day { return dayTitle(day) }
+    if let outing = (index.trips + index.places).first(where: { $0.id == roll.id }) {
+        return (outing.dates == nil ? names.area(outing.spot) : names.city(outing.spot)) ?? outing.dates.map(spanTitle) ?? String(localized: "photo.item")
+    }
+    if let year = index.years.first(where: { RollIndex.yearID($0) == roll.id }) { return yearTitle(year) }
+    return String(localized: roll.id == Roll.screenshotsID ? "sort.screenshots" : roll.id == Roll.largeID ? "home.large" : "photo.item")
+}
+
+func yearTitle(_ year: Int) -> String {
+    let date = Calendar.current.date(from: DateComponents(year: year, month: 7)) ?? .now
+    return date.formatted(.dateTime.year())
+}
+
+/// 올해가 아니면 연도까지 적는다.
+func spanTitle(_ dates: ClosedRange<Date>) -> String {
+    let thisYear = Calendar.current.isDate(dates.upperBound, equalTo: .now, toGranularity: .year)
+    let style = Date.IntervalFormatStyle().month(.abbreviated).day()
+    guard !Calendar.current.isDate(dates.lowerBound, inSameDayAs: dates.upperBound) else { return dayTitle(dates.lowerBound) }
+    return (dates.lowerBound..<dates.upperBound).formatted(thisYear ? style : style.year())
+}
+
+/// 여러 번 간 곳은 처음과 마지막 달을 적는다.
+func monthsTitle(_ dates: ClosedRange<Date>) -> String {
+    let style = Date.FormatStyle.dateTime.year().month(.abbreviated)
+    guard !Calendar.current.isDate(dates.lowerBound, equalTo: dates.upperBound, toGranularity: .month) else { return dates.lowerBound.formatted(style) }
+    return (dates.lowerBound..<dates.upperBound).formatted(Date.IntervalFormatStyle().year().month(.abbreviated))
+}
+
+func photosLeft(_ count: Int, in roll: Roll) -> String {
+    String(format: String(localized: roll.id == Roll.largeID ? "feed.leftVideos" : "feed.left"), count)
 }
 
 /// 올해가 아니면 요일 대신 연도를 보여 준다.

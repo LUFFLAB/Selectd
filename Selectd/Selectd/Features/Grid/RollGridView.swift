@@ -1,184 +1,222 @@
 import Photos
 import SwiftUI
 
-/// 보던 날의 모든 사진. 가로로 쓸거나 골라서 한꺼번에 정한다.
+/// 보던 날의 모든 사진, 또는 이어 찍은 사진만. 가로로 쓸거나 골라서 한꺼번에 정한다.
 struct RollGridView: View {
     let model: FeedModel
     let roll: Roll
+    /// 이어 찍은 사진만 펼칠 때
+    let burst: FeedModel.Burst?
     let focus: String?
     let hidden: String?
     let onLand: (CGRect) -> Void
     let open: (String, CGRect) -> Void
-    let openCalendar: () -> Void
+    /// 다 정하면 나간다.
+    let leave: () -> Void
+    /// 홈에서 연 격자는 돌아가기 버튼이 따로 있어 받지 않는다.
+    let close: (() -> Void)?
 
-    @State private var selecting = false
+    @State private var selecting: Bool
     @State private var selection: Set<String> = []
-    @State private var pinched = false
     /// 방금 이 격자에서 한꺼번에 정한 시점. 그 뒤로 달라지지 않았을 때만 되돌린다.
     @State private var decided: Int?
+    @Environment(PhotoLibraryService.self) private var photos
+    @Environment(PlaceNames.self) private var names
 
     private static let gap: CGFloat = 2
 
-    private var shots: [Shot] { model.pages(in: roll).flatMap(\.shots) }
+    init(model: FeedModel, roll: Roll, burst: FeedModel.Burst?, focus: String?, hidden: String?,
+         onLand: @escaping (CGRect) -> Void, open: @escaping (String, CGRect) -> Void,
+         leave: @escaping () -> Void, close: (() -> Void)?) {
+        self.model = model
+        self.roll = roll
+        self.burst = burst
+        self.focus = focus
+        self.hidden = hidden
+        self.onLand = onLand
+        self.open = open
+        self.leave = leave
+        self.close = close
+        _selecting = State(initialValue: burst != nil)
+    }
+
+    /// 이어 찍은 사진과 홈에서 고른 묶음은 정한 만큼 화면에서 빠진다.
+    private var shots: [Shot] { burst?.shots.filter { model.isPending($0) && model.index.shot($0.id) != nil } ?? (roll.isDay ? model.shots(in: roll) : roll.shots.filter(model.isPending)) }
 
     var body: some View {
         let shots = shots
-        NavigationStack {
-            GeometryReader { proxy in
-                let columns = shots.count > 60 ? 4 : 3
-                let pitch = (proxy.size.width + Self.gap) / CGFloat(columns)
-                ScrollViewReader { reader in
-                    ScrollView {
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Self.gap), count: columns),
-                                  spacing: Self.gap) {
-                            ForEach(shots) { shot in
-                                GridCell(shot: shot, pending: model.decisions.decision(for: shot.id) == nil,
-                                         selecting: selecting, selected: selection.contains(shot.id),
-                                         onLand: shot.id == focus ? onLand : nil) { rect in
-                                    if selecting {
-                                        toggle(shot.id)
-                                    } else {
-                                        open(shot.id, rect)
-                                    }
+        GeometryReader { proxy in
+            let grid = measure(shots, in: proxy.size)
+            ScrollViewReader { reader in
+                ScrollView {
+                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(grid.cell.width), spacing: Self.gap), count: grid.columns),
+                              spacing: Self.gap) {
+                        ForEach(shots) { shot in
+                            GridCell(shot: shot, aspect: grid.cell.width / grid.cell.height, selected: selection.contains(shot.id),
+                                     bytes: roll.id == Roll.largeID ? photos.sizes[shot.id] : nil,
+                                     onLand: shot.id == focus ? onLand : nil) { rect in
+                                if selecting {
+                                    toggle(shot.id)
+                                } else {
+                                    open(shot.id, rect)
                                 }
-                                .opacity(shot.id == hidden ? 0 : 1)
-                                .id(shot.id)
                             }
+                            .opacity(shot.id == hidden ? 0 : 1)
+                            .id(shot.id)
                         }
-                        .gesture(PhotoRangeGesture(ids: shots.map(\.id), pitch: pitch, columns: columns, selection: Binding(
-                            get: { selection },
-                            set: { value in
-                                guard value != selection else { return }
-                                selection = value
-                                if !value.isEmpty { selecting = true }
-                                Haptic.cut.play()
-                            }
-                        )))
                     }
-                    .scrollEdgeEffectHidden(true, for: .bottom)
-                    .onAppear { if let focus { reader.scrollTo(focus, anchor: .center) } }
+                    .gesture(PhotoRangeGesture(ids: shots.map(\.id), pitch: grid.cell.width + Self.gap,
+                                               rowPitch: grid.cell.height + Self.gap, columns: grid.columns, selection: Binding(
+                        get: { selection },
+                        set: { value in
+                            guard value != selection else { return }
+                            selection = value
+                            if !value.isEmpty { selecting = true }
+                            Haptic.check.play()
+                        }
+                    )))
+                    .frame(width: CGFloat(grid.columns) * (grid.cell.width + Self.gap) - Self.gap)
+                    .frame(maxWidth: .infinity, minHeight: burst == nil ? nil : proxy.size.height)
                 }
+                .scrollBounceBehavior(.basedOnSize)
+                .scrollEdgeEffectHidden(true, for: .bottom)
+                .onAppear { if burst == nil, let focus { reader.scrollTo(focus, anchor: .center) } }
             }
-            .background(Color.canvas)
-            .simultaneousGesture(MagnifyGesture().onChanged { value in
-                guard value.magnification < 0.8, !pinched else { return }
-                pinched = true
-                openCalendar()
-            }.onEnded { _ in pinched = false })
-            .navigationTitle(selection.isEmpty ? title : photoCount(selection.count))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { toolbar(shots) }
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) { actions }
+        .background(Color.canvas)
+        .navigationBarBackButtonHidden(selecting)
+        .navigationTitle(selection.isEmpty ? rollTitle(roll, in: model.index, names: names) : String(format: String(localized: roll.id == Roll.largeID ? "grid.selectedVideos" : "grid.selected"), selection.count))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { toolbar(shots) }
         .tint(.primary)
         .onChange(of: shots) { _, left in
             selection.formIntersection(left.map(\.id))
-            if left.isEmpty { openCalendar() }
+            guard left.isEmpty else { return }
+            leave()
         }
     }
 
-    private var title: String {
-        guard let day = roll.day else {
-            return String(localized: roll.id == Roll.screenshotsID ? "sort.screenshots" : roll.id == Roll.videosID ? "media.videos" : "photo.item")
+    /// 이어 찍은 사진은 자르지 않고 스크롤 없이 한 화면에 놓는다.
+    private func measure(_ shots: [Shot], in size: CGSize) -> (cell: CGSize, columns: Int) {
+        if burst != nil {
+            let layout = SheetLayout(count: shots.count, aspect: SheetLayout.aspect(of: shots), in: size, gap: Self.gap)
+            if let first = layout.frames.first { return (first.size, layout.columns) }
         }
-        return dayTitle(day)
+        let columns = shots.count > 60 ? 4 : 3
+        let side = max(1, (size.width - Self.gap * CGFloat(columns - 1)) / CGFloat(columns))
+        return (CGSize(width: side, height: side), columns)
     }
 
     @ToolbarContentBuilder
     private func toolbar(_ shots: [Shot]) -> some ToolbarContent {
-        if selecting {
-            ToolbarItem(placement: .topBarLeading) {
+        ToolbarItem(placement: .topBarLeading) {
+            if selecting, burst == nil {
+                Button("common.cancel", action: finish)
+            } else if let close {
+                Button("common.close", systemImage: "xmark", action: close)
+            }
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            if selecting {
                 let all = selection.count == shots.count
                 Button(all ? "trash.deselectAll" : "trash.selectAll") {
                     selection = all ? [] : Set(shots.map(\.id))
                 }
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("common.cancel", action: finish)
-            }
-            ToolbarItem(placement: .bottomBar) {
-                Button { decide(.trashed) } label: {
-                    Label { Text("common.delete") } icon: { Image(systemName: "trash") }
-                }
-                .tint(Color.cut)
-                .disabled(selection.isEmpty)
-            }
-            ToolbarSpacer(.flexible, placement: .bottomBar)
-            ToolbarItem(placement: .bottomBar) {
-                Button("library.keep") { decide(.kept) }.disabled(selection.isEmpty)
-            }
-        } else {
-            ToolbarItem(placement: .topBarLeading) {
-                Button("calendar.title", systemImage: "calendar", action: openCalendar)
-            }
-            ToolbarItem(placement: .topBarTrailing) {
+            } else {
                 Button("common.select") { selecting = true }
-            }
-            if let decided, model.decisions.revision == decided {
-                ToolbarItem(placement: .bottomBar) {
-                    Button("home.action.undo", systemImage: "arrow.uturn.backward") {
-                        withAnimation(.snappy(duration: 0.3)) { _ = model.undo() }
-                        self.decided = nil
-                        Haptic.undo.play()
-                    }
-                }
-                ToolbarSpacer(.flexible, placement: .bottomBar)
             }
         }
     }
 
+    private var actions: some View {
+        PickActions(isPicking: !selection.isEmpty, undo: decided.flatMap { decided in
+            model.decisions.revision != decided ? nil : {
+                // 홈에서 바로 연 격자에서는 하던 자리를 옮기지 않는다.
+                withAnimation(.snappy(duration: 0.3)) { _ = roll.id == model.rollID ? model.undo() : model.decisions.undo() }
+                self.decided = nil
+            }
+        }, decide: decide)
+    }
+
     private func toggle(_ id: String) {
         if selection.remove(id) == nil { selection.insert(id) }
-        Haptic.cut.play()
+        Haptic.check.play()
     }
 
     private func decide(_ decision: PhotoDecision) {
-        let ids = shots.map(\.id).filter(selection.contains)
+        // 펼친 컷 가운데 아직 받지 못해 보이지 않는 사진은 버리지 않는다.
+        let ids = shots.map(\.id).filter { selection.contains($0) && (burst == nil || decision == .kept || photos.seen.contains($0)) }
         let before = model.decisions.revision
         guard withAnimation(.snappy(duration: 0.3), { model.decide(ids, decision) }) else { return }
         decided = model.decisions.revision == before ? nil : model.decisions.revision
-        (decision == .trashed ? Haptic.drop : .circle).play()
+        (decision == .trashed ? Haptic.drop : .check).play()
         finish()
     }
 
     private func finish() {
-        selecting = false
+        selecting = burst != nil
         selection = []
+    }
+}
+
+/// 사진을 골랐을 때만 엄지가 닿는 가운데에 나온다. 정한 바로 뒤에는 같은 자리에서 되돌린다.
+struct PickActions: View {
+    let isPicking: Bool
+    let undo: (() -> Void)?
+    let decide: (PhotoDecision) -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            if isPicking {
+                action("common.delete", "trash.fill", tint: .red) { decide(.trashed) }
+                action("library.keep", "checkmark", tint: nil) { decide(.kept) }
+            } else if let undo {
+                UndoButton(action: undo)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 68)
+        .animation(.snappy(duration: 0.2), value: isPicking)
+    }
+
+    private func action(_ title: LocalizedStringKey, _ symbol: String, tint: Color?, perform: @escaping () -> Void) -> some View {
+        Button(action: perform) {
+            Label(title, systemImage: symbol)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(tint == nil ? Color.primary : .white)
+                .frame(width: 132, height: 54)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.tint(tint).interactive(), in: Capsule())
     }
 }
 
 private struct GridCell: View {
     let shot: Shot
-    let pending: Bool
-    let selecting: Bool
+    let aspect: CGFloat
     let selected: Bool
+    let bytes: Int64?
     let onLand: ((CGRect) -> Void)?
     let tap: (CGRect) -> Void
     @State private var frame = CGRect.zero
 
     var body: some View {
         Button { tap(frame) } label: {
-            Color.clear.aspectRatio(1, contentMode: .fit)
+            Color.clear.aspectRatio(aspect, contentMode: .fit)
                 .overlay { ShotImage(id: shot.id, size: .cell, fill: true) }
                 .overlay(alignment: .bottomTrailing) { if shot.kind == .video { VideoLength(id: shot.id) } }
-                .overlay(alignment: .topTrailing) {
-                    if !pending {
-                        GreaseCircle().stroke(Color.grease, style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
-                            .frame(width: 15, height: 15)
-                            .shadow(color: .black.opacity(0.4), radius: 1.5)
-                            .padding(7)
-                    }
-                }
-                .overlay { if selected { Color.black.opacity(0.32) } }
-                .overlay(alignment: .bottomTrailing) {
-                    if selecting {
-                        Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                            .font(.title3.weight(.semibold))
-                            .symbolRenderingMode(.palette)
-                            .foregroundStyle(selected ? AnyShapeStyle(.black) : AnyShapeStyle(.white), .white)
-                            .shadow(color: .black.opacity(selected ? 0 : 0.5), radius: 2)
+                .overlay(alignment: .topLeading) {
+                    if let bytes {
+                        Text(bytes, format: .byteCount(style: .file))
+                            .font(.footnote.weight(.bold).monospacedDigit())
+                            .foregroundStyle(.white)
+                            .shadow(color: .black.opacity(0.7), radius: 2)
                             .padding(6)
                     }
                 }
+                .checked(selected)
                 .clipped()
                 .contentShape(Rectangle())
         }

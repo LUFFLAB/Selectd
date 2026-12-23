@@ -12,6 +12,12 @@ final class PhotoLibraryService: NSObject, PHPhotoLibraryChangeObserver {
     private(set) var revision = 0
     /// 보관함을 다 읽을 때마다 는다.
     private(set) var loads = 0
+    /// 아는 동영상의 용량
+    private(set) var sizes: [String: Int64] = [:]
+    /// 최근에 찍은 것부터
+    private(set) var lookAlikes: [LookAlikes] = []
+    private(set) var hasSurveyed = false
+    @ObservationIgnored private let survey = PhotoSurvey()
 
     @ObservationIgnored private let imageManager = PHCachingImageManager()
     @ObservationIgnored private let small = PhotoLibraryService.cache(megabytes: 48)
@@ -19,6 +25,10 @@ final class PhotoLibraryService: NSObject, PHPhotoLibraryChangeObserver {
     /// 흐린 미리보기라도 알아볼 크기로 화면에 나온 사진
     @ObservationIgnored private(set) var seen: Set<String> = []
     @ObservationIgnored private var warming: [String: PHImageRequestID] = [:]
+    /// iCloud에서 기기로 받아 둔 사진
+    @ObservationIgnored private var fetched: Set<String> = []
+    @ObservationIgnored private var fetching: [String: (turn: UUID, request: PHImageRequestID)] = [:]
+    @ObservationIgnored private var waiting: [String] = []
 
     private static func cache(megabytes: Int) -> NSCache<NSString, UIImage> {
         let cache = NSCache<NSString, UIImage>()
@@ -36,20 +46,31 @@ final class PhotoLibraryService: NSObject, PHPhotoLibraryChangeObserver {
         // 여러 장을 한꺼번에 바꾸면 알림이 연달아 온다.
         if hasLoaded { try? await Task.sleep(for: .milliseconds(120)) }
         guard !Task.isCancelled else { return }
-        let (found, index, stale) = await Self.library(replacing: assets)
+        let (found, index, sizes, stale) = await Self.library(replacing: assets, survey: survey)
         guard !Task.isCancelled else { return }
         for id in stale {
             seen.remove(id)
+            fetched.remove(id)
             for size in [ImageSize.strip, .cell, .full] { cache(size).removeObject(forKey: Self.key(id, size)) }
         }
         assets = found
         self.index = index
+        self.sizes = sizes
         hasLoaded = true
         loads += 1
     }
 
+    /// 홈에서 권할 동영상과 닮은 사진을 찾는다. 화면을 막지 않도록 다 읽은 뒤에 한다.
+    func explore() async {
+        if await survey.measure(assets), !Task.isCancelled { refresh() }
+        let days = index.days.compactMap { index.rolls[$0] }
+        await survey.lookAlikes(in: days, assets: assets) { [weak self] in self?.lookAlikes = $0 }
+        if !Task.isCancelled { hasSurveyed = true }
+    }
+
     @concurrent
-    private static func library(replacing old: [String: PHAsset]) async -> ([String: PHAsset], RollIndex, stale: [String]) {
+    private static func library(replacing old: [String: PHAsset], survey: PhotoSurvey) async
+        -> ([String: PHAsset], RollIndex, sizes: [String: Int64], stale: [String]) {
         let options = PHFetchOptions()
         options.includeAssetSourceTypes = .typeUserLibrary
         options.predicate = NSPredicate(format: "mediaType IN %@", [PHAssetMediaType.image.rawValue, PHAssetMediaType.video.rawValue])
@@ -66,7 +87,8 @@ final class PhotoLibraryService: NSObject, PHPhotoLibraryChangeObserver {
         }
         // 내용이 바뀌었거나 더는 접근할 수 없는 사진은 읽어 둔 그림도 버린다.
         let stale = old.filter { assets[$0.key] == nil || assets[$0.key]?.modificationDate != $0.value.modificationDate }.map(\.key)
-        return (assets, RollIndex(shots), stale)
+        let sizes = await survey.sizes(of: assets)
+        return (assets, RollIndex(shots, sizes: sizes), sizes, stale)
     }
 
     // MARK: - 사진 읽기
@@ -97,12 +119,14 @@ final class PhotoLibraryService: NSObject, PHPhotoLibraryChangeObserver {
             let degraded = (info?[PHImageResultIsDegradedKey] as? Bool) ?? false
             let cancelled = (info?[PHImageCancelledKey] as? Bool) ?? false
             guard !cancelled else { return }
+            let failed = info?[PHImageErrorKey] != nil
             Task { @MainActor [weak self] in
-                guard self?.assets[id] != nil else { return }
-                if !degraded, let image, let pixels = image.cgImage {
+                // 그사이 사진 앱에서 편집했으면 편집 전 사진을 쓰지 않는다.
+                guard let current = self?.assets[id], current.modificationDate == asset.modificationDate else { return }
+                if !degraded, !failed, let image, let pixels = image.cgImage {
                     self?.cache(size).setObject(image, forKey: Self.key(id, size), cost: pixels.bytesPerRow * pixels.height)
                 }
-                completion(image, !degraded)
+                failed ? completion(nil, true) : completion(image, !degraded)
             }
         }
     }
@@ -131,6 +155,44 @@ final class PhotoLibraryService: NSObject, PHPhotoLibraryChangeObserver {
                 }
             }
             if !finished, let request { warming[key] = request }
+        }
+    }
+
+    /// 한참 뒤에 볼 사진까지 iCloud에서 받아 둔다. 한 장에 0.4초쯤 걸려 보기 직전에 받으면 흐린 사진이 먼저 보인다.
+    /// 받은 파일은 기기에 남으므로 메모리에는 올리지 않는다.
+    func fetchAhead(_ ids: [String]) {
+        let wanted = Set(ids)
+        for (id, fetch) in fetching where !wanted.contains(id) {
+            cancel(fetch.request)
+            fetching[id] = nil
+        }
+        var added = fetched.union(fetching.keys)
+        waiting = ids.filter { added.insert($0).inserted }
+        fetchNext()
+    }
+
+    /// 한꺼번에 받으면 지금 보는 사진이 늦어지므로 가까운 순서대로 세 장씩만 받는다.
+    private func fetchNext() {
+        while fetching.count < 3, !waiting.isEmpty {
+            let id = waiting.removeFirst()
+            guard let asset = assets[id] else { continue }
+            let options = PHImageRequestOptions()
+            options.deliveryMode = .highQualityFormat
+            options.isNetworkAccessAllowed = true
+            options.resizeMode = .fast
+            let side = ImageSize.full.rawValue
+            let turn = UUID()
+            let request = imageManager.requestImage(for: asset, targetSize: CGSize(width: side, height: side), contentMode: .aspectFit,
+                                                     options: options) { [weak self] image, info in
+                let arrived = image != nil && info?[PHImageErrorKey] == nil && info?[PHImageCancelledKey] as? Bool != true
+                Task { @MainActor [weak self] in
+                    guard let self, fetching[id]?.turn == turn else { return }
+                    if arrived { fetched.insert(id) }
+                    fetching[id] = nil
+                    fetchNext()
+                }
+            }
+            fetching[id] = (turn, request)
         }
     }
 

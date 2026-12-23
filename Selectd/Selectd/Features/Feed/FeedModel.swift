@@ -1,41 +1,31 @@
 import Foundation
 
-/// 지금 보는 롤과 장면. 어떤 사진을 남기고 버렸는지는 DecisionManager만 안다.
+/// 지금 보는 롤과 사진. 어떤 사진을 남기고 버렸는지는 DecisionManager만 안다.
 @Observable
 @MainActor
 final class FeedModel {
-    struct Page: Identifiable, Equatable {
-        let id: String
+    /// 짧은 사이에 이어 찍은 사진. 사용자가 열 때만 한꺼번에 펼친다.
+    struct Burst: Equatable {
         let shots: [Shot]
-        var single: Shot? { shots.count == 1 ? shots[0] : nil }
     }
 
-    enum Position: Equatable {
-        case page(String)
-        /// 그날 남긴 사진을 모아 보는 마지막 자리
-        case end
-    }
-
-    static let recapMinimum = 6
     private static let rollKey = "feed_roll"
-    private static let takeKey = "feed_take"
+    private static let shotKey = "feed_take"
+    private static let pausedKey = "feed_paused"
 
     let decisions: DecisionManager
     private(set) var index = RollIndex()
     private(set) var rollID: String?
-    private(set) var position = Position.end
+    private(set) var shotID: String?
     private(set) var isFinished = false
-    /// 다 끝낼 때마다 는다. 끝낸 뒤 다시 돌아와 정해도 달력을 연다.
+    /// 다 끝낼 때마다 는다. 끝낸 뒤 다시 돌아와 정해도 홈을 연다.
     private(set) var finishes = 0
-    /// 화면에 실제로 나온 사진인지 확인한다.
-    @ObservationIgnored var isShown: (String) -> Bool = { _ in true }
-    /// 장면에서 버리려고 쓸어 놓은 컷. 휴지통을 누르거나 넘길 때 반영한다.
-    private(set) var cuts: Set<String> = []
-    /// 휴지통이 그려 보여 주기만 한 X. 휴지통을 한 번 더 눌러야 버린다.
-    private var previewed: Set<String> = []
-    private var picked: Set<String> = []
     private var order: [String] = []
+    /// 보관함을 새로 받을 때마다 는다.
+    private var version = 0
     private var anniversaries: [(id: String, years: Int)] = []
+    /// 사용자가 연 묶음을 다 끝내지 않고 나왔는지
+    private var isPaused: Bool
     private var trail: [String] = []
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let today: () -> Date
@@ -44,349 +34,292 @@ final class FeedModel {
         self.decisions = decisions
         self.defaults = defaults
         self.today = today
+        isPaused = defaults.object(forKey: Self.pausedKey) as? Bool ?? (defaults.string(forKey: Self.rollKey) != nil)
     }
 
     // MARK: - 읽기
 
     var roll: Roll? { rollID.flatMap { index.rolls[$0] } }
-    var pages: [Page] { roll.map(pages(in:)) ?? [] }
-    var page: Page? {
-        guard case .page(let id) = position, let take = roll?.takes.first(where: { $0.id == id }) else { return nil }
-        return visible(take)
+    var current: Shot? { place.flatMap { roll?.shots[$0] }.flatMap { isVisible($0) ? $0 : nil } }
+    @ObservationIgnored private var lastPlace = 0
+    /// 사진을 미는 동안 프레임마다 읽으므로, 자리가 그대로면 수만 장을 다시 훑지 않는다.
+    private var place: Int? {
+        guard let shots = roll?.shots else { return nil }
+        if shots.indices.contains(lastPlace), shots[lastPlace].id == shotID { return lastPlace }
+        guard let found = shots.firstIndex(where: { $0.id == shotID }) else { return nil }
+        lastPlace = found
+        return found
     }
 
-    /// 보던 장면과 앞뒤 reach개. 한 롤에 수만 장이 있어도 가까운 장면만 만든다.
-    func nearby(_ reach: Int) -> (pages: [Page], current: Int) {
-        guard let takes = roll?.takes else { return ([], 0) }
-        var place = takes.count
-        if case .page(let id) = position { place = takes.firstIndex { $0.id == id } ?? place }
-        // 하루 끝에서는 마지막 장면을 기준으로 삼으므로 그만큼 하나 더 가져온다.
-        let before = takes[..<place].reversed().lazy.compactMap(visible).prefix(position == .end ? reach + 1 : reach)
-        let after = takes[place...].lazy.compactMap(visible).prefix(reach + 1)
-        let pages = before.reversed() + after
-        return (pages, min(before.count, max(0, pages.count - 1)))
-    }
+    private func isVisible(_ shot: Shot) -> Bool { decisions.decision(for: shot.id) != .trashed }
+    func isPending(_ shot: Shot) -> Bool { decisions.decision(for: shot.id) == nil }
 
-    func pages(in roll: Roll) -> [Page] { roll.takes.compactMap(visible) }
-
-    private func visible(_ take: Take) -> Page? {
-        let shots = take.shots.filter { decisions.decision(for: $0.id) != .trashed }
-        return shots.isEmpty ? nil : Page(id: take.id, shots: shots)
-    }
-
-    func isPending(_ page: Page) -> Bool { page.shots.contains { decisions.decision(for: $0.id) == nil } }
-    func isPending(_ roll: Roll) -> Bool {
-        roll.takes.contains { $0.shots.contains { decisions.decision(for: $0.id) == nil } }
-    }
-
-    func remaining(in roll: Roll) -> Int {
-        roll.takes.reduce(0) { $0 + $1.shots.count { decisions.decision(for: $0.id) == nil } }
-    }
-
+    func shots(in roll: Roll) -> [Shot] { roll.shots.filter(isVisible) }
+    func remaining(in roll: Roll) -> Int { roll.shots.count(where: isPending) }
     var remaining: Int { roll.map(remaining(in:)) ?? 0 }
-    var kept: [Shot] { roll?.shots.filter { decisions.decision(for: $0.id) == .kept } ?? [] }
+
+    /// 보던 사진과 이어 찍은 사진 가운데 아직 정하지 않은 것. 이미 남긴 컷이 한꺼번에 고를 때 섞이지 않게 한다.
+    /// 촬영 시각만 보고 묶으므로 스크린샷과 영상은 넣지 않는다.
+    var burst: Burst? {
+        guard let current, current.kind == .photo, isPending(current), let take = roll?.takes.first(where: { $0.shots.contains(current) }) else { return nil }
+        let shots = take.shots.filter(isPending)
+        return shots.count > 1 ? Burst(shots: shots) : nil
+    }
 
     /// 달력에서 그날을 대표하는 사진. 남긴 사진이 있으면 그중 하나를 쓴다.
     func cover(of roll: Roll) -> Shot? {
-        let shots = roll.shots
-        return shots.first { decisions.decision(for: $0.id) == .kept && $0.kind != .screenshot }
-            ?? shots.first { decisions.decision(for: $0.id) != .trashed && $0.kind != .screenshot }
-            ?? shots.first { decisions.decision(for: $0.id) != .trashed }
+        roll.shots.first { decisions.decision(for: $0.id) == .kept && $0.kind != .screenshot }
+            ?? roll.shots.first { isVisible($0) && $0.kind != .screenshot }
+            ?? roll.shots.first(where: isVisible)
     }
 
-    /// 다른 날을 보는 중일 때만 알려 줄 지난해들의 오늘
-    var anniversary: (id: String, years: Int)? {
-        anniversaries.first { $0.id != rollID && index.rolls[$0.id].map(isPending) == true }
+    /// 남은 사진이 있는 지난해들의 오늘
+    var pastToday: [(roll: Roll, years: Int)] {
+        anniversaries.compactMap { past in
+            index.rolls[past.id].flatMap { $0.shots.contains(where: isPending) ? ($0, past.years) : nil }
+        }
     }
 
     var yearsAgo: Int? { rollID.flatMap { index.yearsAgo($0, today: today()) } }
 
+    /// 이어서 정리할 사진. 하던 묶음에 남은 사진이 없으면 다음 날을 고른다.
+    var upNext: (roll: Roll, shot: Shot)? { ahead.resume }
+
+    /// 하다가 나온 묶음. 홈 맨 위에서 보던 사진부터 이어 간다.
+    var paused: (roll: Roll, shot: Shot)? {
+        guard isPaused, !isFinished, let next = upNext, next.roll.id == rollID else { return nil }
+        return next
+    }
+
+    /// 넘기면 보일 사진
+    var upcoming: Shot? { ahead.upcoming }
+
+    private struct Spot: Equatable {
+        let roll: String?
+        let shot: String?
+        let revision: Int
+        let version: Int
+    }
+
+    private typealias Ahead = (upcoming: Shot?, resume: (roll: Roll, shot: Shot)?)
+    @ObservationIgnored private var memo: (spot: Spot, ahead: Ahead)?
+
+    /// 사진을 미는 동안 프레임마다 읽으므로, 자리나 결정이 바뀔 때만 다시 찾는다.
+    private var ahead: Ahead {
+        let spot = Spot(roll: rollID, shot: shotID, revision: decisions.revision, version: version)
+        if let memo, memo.spot == spot { return memo.ahead }
+        let resume = roll.flatMap { roll in pending(in: roll, from: place ?? 0).map { (roll, $0) } } ?? elsewhere()
+        let ahead: Ahead = (current.flatMap(destination)?.shot, resume)
+        memo = (spot, ahead)
+        return ahead
+    }
+
+    /// 곧 보일 사진과 바로 앞 사진. 한 롤에 수만 장이 있어도 가까운 것만 찾는다.
+    var nearby: [Shot] {
+        guard let roll, let place else { return [] }
+        let before = roll.shots[..<place].last(where: isVisible)
+        let near = Array(roll.shots[place...].lazy.filter(isVisible).prefix(6))
+        return near + [before, upcoming].compactMap { $0 }.filter { !near.contains($0) }
+    }
+
+    /// 이대로 넘기면 차례로 볼 사진. 미리 받아 두는 데 쓴다.
+    func queue(_ count: Int) -> [Shot] {
+        guard let start = isFinished ? nil : roll, let place else { return [] }
+        var shots = Array(start.shots[place...].lazy.filter(isPending).prefix(count))
+        // 뒤쪽을 다 보면 건너뛴 앞쪽으로 돌아간다.
+        shots += start.shots[..<place].lazy.filter(isPending).prefix(count - shots.count)
+        guard start.isDay else { return shots }
+        for id in order where shots.count < count && id != start.id {
+            guard let next = index.rolls[id], next.isDay else { continue }
+            shots += next.shots.lazy.filter(isPending).prefix(count - shots.count)
+        }
+        return shots
+    }
+
     // MARK: - 자리 찾기
+
+    private func pending(in roll: Roll, from place: Int, except id: String? = nil) -> Shot? {
+        let wanted = { [self] (shot: Shot) in shot.id != id && isPending(shot) }
+        return roll.shots[min(place, roll.shots.count)...].first(where: wanted) ?? roll.shots.first(where: wanted)
+    }
+
+    private func elsewhere(except id: String? = nil) -> (roll: Roll, shot: Shot)? {
+        // 하다가 만 다른 묶음으로는 넘어가지 않는다.
+        for next in order where next != rollID {
+            if let roll = index.rolls[next], roll.isDay, let shot = pending(in: roll, from: 0, except: id) { return (roll, shot) }
+        }
+        return nil
+    }
+
+    /// 넘기면 갈 곳. 뒤에 겹쳐 보이는 사진과 실제로 넘어가는 사진이 언제나 같다.
+    private func destination(after shot: Shot) -> (roll: Roll, shot: Shot)? {
+        guard let roll, let place = roll.shots.firstIndex(of: shot) else { return elsewhere(except: shot.id) }
+        // 되짚어 보는 중이면 이미 정한 사진도 차례로 지나간다.
+        if !isPending(shot), let next = roll.shots[(place + 1)...].first(where: isVisible) { return (roll, next) }
+        return pending(in: roll, from: place + 1, except: shot.id).map { (roll, $0) }
+            ?? (roll.isDay ? elsewhere(except: shot.id) : nil)
+    }
+
+    /// 사진이 늘거나 줄면 장소와 여행의 경계가 달라질 수 있어, 보던 사진이 든 묶음을 다시 찾는다.
+    private func follow(_ id: String?, _ shot: String?) -> String? {
+        guard let id, let shot, index.rolls[id] == nil else { return id }
+        return (index.trips + index.places).first { $0.id.prefix(5) == id.prefix(5) && $0.shots.contains { $0.id == shot } }?.id ?? id
+    }
 
     func update(_ index: RollIndex) {
         let old = roll
         self.index = index
         let today = today()
         anniversaries = index.days.compactMap { id in index.yearsAgo(id, today: today).map { (id, $0) } }
-        defer {
-            // 접근할 수 없게 된 컷의 표시는 버린다. 낱장에는 표시가 보이지 않으므로 남기지 않는다.
-            cuts.formIntersection(page.flatMap { $0.single == nil ? $0.shots.map(\.id) : nil } ?? [])
+        version += 1
+        if rollID != nil { rollID = follow(rollID, shotID) }
+        let saved = follow(defaults.string(forKey: Self.rollKey), defaults.string(forKey: Self.shotKey))
+        order = index.order(resuming: rollID ?? saved, today: today)
+        // 홈에서 고른 묶음이 통째로 사라졌으면 다른 날로 끌고 가지 않는다.
+        if let old, !old.isDay, !isFinished, roll.map(remaining(in:)) ?? 0 == 0 {
+            finish()
+            return
         }
-        order = index.order(resuming: rollID ?? defaults.string(forKey: Self.rollKey), today: today)
         // 다 끝냈거나 접근 권한이 돌아온 뒤에는 남은 사진부터 다시 찾는다.
-        if rollID == nil || isFinished {
-            resume(at: defaults.string(forKey: Self.takeKey))
+        guard !isFinished, let old, let roll, let shotID else {
+            resume(at: defaults.string(forKey: Self.shotKey))
             return
         }
-        guard let roll else {
-            resume(at: nil)
-            return
-        }
-        guard case .page(let id) = position else { return }
-        if roll.takes.contains(where: { $0.id == id }) {
-            if page == nil { move(from: id) }
-        } else {
-            // 사진이 늘거나 줄어 장면이 다시 묶이면 보던 사진이 든 장면을 찾는다.
-            let members = Set(old?.takes.first { $0.id == id }?.shots.map(\.id) ?? [])
-            if let take = roll.takes.first(where: { !members.isDisjoint(with: $0.shots.map(\.id)) }), visible(take) != nil {
-                go(.page(take.id))
-            } else {
-                resume(at: nil)
-            }
-        }
+        guard current == nil else { return }
+        // 보던 사진이 사라졌으면 그 뒤에 있던 사진부터 이어 간다.
+        let left = Set(roll.shots.lazy.filter(isPending).map(\.id))
+        let start = old.shots.firstIndex { $0.id == shotID } ?? 0
+        resume(at: old.shots[start...].first { left.contains($0.id) }?.id)
+    }
+
+    /// 넘기기를 열면 하던 자리부터, 다 끝냈으면 남은 날부터 보여 준다.
+    func resume() {
+        guard let next = upNext else { return }
+        pause(true)
+        guard isFinished else { return }
+        rollID = next.roll.id
+        trail = []
+        go(to: next.roll, next.shot)
     }
 
     private func resume(at saved: String?) {
         guard let first = order.first, let roll = index.rolls[first] else {
             rollID = nil
+            shotID = nil
             isFinished = true
-            return
-        }
-        guard isPending(roll) else {
-            rollID = first
-            move(from: nil)
             return
         }
         rollID = first
-        let pages = pages(in: roll)
-        let start = saved.flatMap { id in
-            pages.firstIndex { $0.id == id || $0.shots.contains { $0.id == id } }
-        } ?? 0
-        let page = pages[start...].first(where: isPending) ?? pages.first(where: isPending)
-        go(page.map { .page($0.id) } ?? .end)
-    }
-
-    private func go(_ position: Position) {
-        if position != self.position { picked = [] }
-        self.position = position
-        cuts = []
-        previewed = []
-        isFinished = false
-        defaults.set(rollID, forKey: Self.rollKey)
-        if case .page(let id) = position { defaults.set(id, forKey: Self.takeKey) }
-    }
-
-    /// 필름을 문지른 만큼 옮기고, 실제로 옮긴 장면 수를 돌려준다.
-    func skim(by steps: Int) -> Int {
-        let (pages, current) = nearby(abs(steps))
-        guard !pages.isEmpty else { return 0 }
-        let target = min(pages.count - 1, max(0, current + steps))
-        jump(to: pages[target].id)
-        return target - current
-    }
-
-    func jump(to id: String) {
-        guard position != .page(id), roll?.takes.first(where: { $0.id == id }).flatMap(visible) != nil else { return }
-        go(.page(id))
-    }
-
-    /// 격자나 달력에서 고른 사진이 든 장면으로 간다.
-    func open(_ id: String, shot: String? = nil) {
-        guard let roll = index.rolls[id] else { return }
-        if let rollID, rollID != id { trail.append(rollID) }
-        rollID = id
-        let pages = pages(in: roll)
-        let target = shot.flatMap { shot in pages.first { $0.shots.contains { $0.id == shot } } }
-            ?? pages.first(where: isPending) ?? pages.first
-        go(target.map { .page($0.id) } ?? .end)
-    }
-
-    func next() {
-        switch position {
-        case .page(let id): move(from: id)
-        case .end: move(from: nil)
-        }
-    }
-
-    func previous() {
-        guard let roll else { return }
-        switch position {
-        case .end:
-            if let last = pages(in: roll).last { go(.page(last.id)) }
-        case .page(let id):
-            let place = roll.takes.firstIndex { $0.id == id } ?? 0
-            if let before = roll.takes[..<place].last(where: { visible($0) != nil }) {
-                go(.page(before.id))
-            } else if let last = trail.popLast(), let earlier = index.rolls[last], let page = pages(in: earlier).last {
-                rollID = last
-                go(.page(page.id))
-            }
-        }
-    }
-
-    var hasPrevious: Bool {
-        guard let roll, case .page(let id) = position else { return true }
-        return !trail.isEmpty || roll.takes.first { visible($0) != nil }?.id != id
-    }
-
-    /// 다음에 보일 장면. 그날 남긴 사진을 모아 볼 차례이거나 다 끝났다면 비어 있다.
-    var upcoming: Page? {
-        guard let ahead, case .page(let id) = ahead.position else { return nil }
-        return index.rolls[ahead.roll]?.takes.first { $0.id == id }.flatMap(visible)
-    }
-
-    var upcomingDay: Date? { ahead.flatMap { index.rolls[$0.roll]?.day } }
-    var recapFollows: Bool { ahead?.position == .end }
-
-    private var ahead: (roll: String, position: Position)? {
-        if case .page(let id) = position { destination(after: id) } else { destination(after: nil) }
-    }
-
-    /// 위쪽에 이어 붙는 앞 장면
-    var preceding: Page? {
-        guard let roll else { return nil }
-        var place = roll.takes.count
-        if case .page(let id) = position { place = roll.takes.firstIndex { $0.id == id } ?? place }
-        return roll.takes[..<place].last { visible($0) != nil }.flatMap(visible)
-            ?? trail.last.flatMap { index.rolls[$0]?.takes.last { visible($0) != nil } }.flatMap(visible)
-    }
-
-    /// 넘기면 갈 곳. 미리 보여 주는 장면과 실제로 넘어가는 장면이 언제나 같다.
-    private func destination(after id: String?) -> (roll: String, position: Position)? {
-        if let id, let roll {
-            let place = roll.takes.firstIndex { $0.id == id } ?? 0
-            if let after = roll.takes[(place + 1)...].first(where: { visible($0) != nil }) { return (roll.id, .page(after.id)) }
-            if let left = pages(in: roll).first(where: { $0.id != id && isPending($0) }) { return (roll.id, .page(left.id)) }
-            // 보고 있는 장면도 넘기면 남는다.
-            let keeping = roll.takes.reduce(0) { sum, take in
-                sum + take.shots.count {
-                    decisions.decision(for: $0.id) == .kept
-                        || take.id == id && decisions.decision(for: $0.id) == nil && !cuts.contains($0.id)
-                }
-            }
-            if roll.isDay, keeping >= Self.recapMinimum { return (roll.id, .end) }
-        }
-        for next in order.filter({ $0 != rollID }) + [rollID].compactMap({ $0 }) {
-            if let roll = index.rolls[next], let page = roll.takes.first(where: { take in
-                (id == nil || take.id != id) && visible(take).map(isPending) == true
-            }) { return (next, .page(page.id)) }
-        }
-        return nil
-    }
-
-    private func move(from id: String?) {
-        guard let next = destination(after: id) else {
-            if page == nil { position = .end }
-            isFinished = true
-            finishes += 1
+        shotID = saved
+        guard let next = upNext else {
+            finish()
             return
         }
-        if let rollID, rollID != next.roll { trail.append(rollID) }
-        rollID = next.roll
-        go(next.position)
+        if next.roll.id != first || first != follow(defaults.string(forKey: Self.rollKey), saved) { pause(false) }
+        go(to: next.roll, next.shot)
+    }
+
+    /// 보던 자리부터 정하지 않은 사진을 찾는다. 홈에서 고른 묶음은 끝나면 다른 날로 넘어가지 않는다.
+    private func settle() {
+        guard let next = upNext, next.roll.id == rollID || roll?.isDay != false else {
+            finish()
+            return
+        }
+        go(to: next.roll, next.shot)
+    }
+
+    private func pause(_ on: Bool) {
+        isPaused = on
+        defaults.set(on, forKey: Self.pausedKey)
+    }
+
+    private func go(to roll: Roll, _ shot: Shot?) {
+        if let rollID, rollID != roll.id { trail.append(rollID) }
+        rollID = roll.id
+        shotID = shot?.id
+        isFinished = false
+        defaults.set(rollID, forKey: Self.rollKey)
+        defaults.set(shotID, forKey: Self.shotKey)
+    }
+
+    private func finish() {
+        isFinished = true
+        pause(false)
+        finishes += 1
+    }
+
+    /// 홈, 격자, 달력에서 고른 사진으로 간다.
+    func open(_ id: String, shot: String? = nil) {
+        guard let roll = index.rolls[id] else { return }
+        pause(true)
+        // 새로 고른 묶음의 첫 사진에서 뒤로 가도 다른 묶음으로 튀지 않는다.
+        rollID = id
+        trail = []
+        let picked = shot.flatMap { id in roll.shots.first { $0.id == id && isVisible($0) } }
+        go(to: roll, picked ?? pending(in: roll, from: 0) ?? roll.shots.first(where: isVisible))
+    }
+
+    private var before: (roll: Roll, shot: Shot)? {
+        guard let roll else { return nil }
+        if let shot = roll.shots[..<(place ?? roll.shots.count)].last(where: isVisible) { return (roll, shot) }
+        guard let earlier = trail.last.flatMap({ index.rolls[$0] }), let shot = earlier.shots.last(where: isVisible) else { return nil }
+        return (earlier, shot)
+    }
+
+    var hasPrevious: Bool { before != nil }
+
+    /// 결정은 그대로 두고 앞 사진을 다시 본다.
+    func previous() {
+        guard let before else { return }
+        if before.roll.id != rollID {
+            trail.removeLast()
+            rollID = before.roll.id
+        }
+        go(to: before.roll, before.shot)
     }
 
     // MARK: - 정하기
 
-    /// 넘긴 사진은 남기고 직접 쓸어 놓은 컷은 휴지통으로 보낸다. 휴지통이 X만 그려 둔 컷은 정하지 않은 채 둔다.
-    func pass() {
-        guard let page else {
-            next()
-            return
-        }
-        let marks = page.shots.compactMap { shot -> Mark? in
-            if page.single == nil, cuts.contains(shot.id) {
-                return previewed.contains(shot.id) ? nil : Mark(id: shot.id, decision: .trashed)
-            }
-            return decisions.decision(for: shot.id) == nil ? Mark(id: shot.id, decision: .kept) : nil
-        }
-        if decisions.set(marks) { move(from: page.id) }
+    /// 넘긴 사진은 남긴다. 저장하지 못하면 그 자리에 머문다.
+    @discardableResult
+    func pass() -> Bool {
+        guard let current else { return false }
+        return decide(current, isPending(current) ? .kept : decisions.decision(for: current.id))
     }
 
-    /// 손으로 고른 사진만 받는다. 남은 컷까지 다 정한 장면이면 기다리지 않고 넘어간다.
-    func trash(_ ids: [String]) {
-        guard !ids.isEmpty, decisions.set(.trashed, for: ids) else { return }
-        cuts = []
-        if case .page(let id) = position, page.map({ !isPending($0) }) ?? true { move(from: id) }
+    @discardableResult
+    func trash() -> Bool {
+        guard let current else { return false }
+        return decide(current, .trashed)
     }
 
-    /// 격자에서 고른 여러 장. 보던 장면이 사라지면 다음으로 옮긴다.
+    private func decide(_ shot: Shot, _ decision: PhotoDecision?) -> Bool {
+        let next = destination(after: shot)
+        guard decisions.set(decision, for: [shot.id]) else { return false }
+        if let next { go(to: next.roll, next.shot) } else { finish() }
+        return true
+    }
+
+    /// 격자에서 고른 여러 장. 보던 사진도 정했으면 남은 사진으로 옮긴다.
     @discardableResult
     func decide(_ ids: [String], _ decision: PhotoDecision) -> Bool {
         let before = decisions.revision
         guard decisions.set(decision, for: ids) else { return false }
-        guard decisions.revision != before else { return true }
-        cuts = []
-        if case .page(let id) = position, page.map({ !isPending($0) }) ?? true { move(from: id) }
+        if decisions.revision != before, current.map(isPending) != true { settle() }
         return true
     }
 
     @discardableResult
     func undo() -> DecisionChange? {
         guard let change = decisions.undo() else { return nil }
-        cuts = []
         let ids = Set(change.ids)
-        let holds = { [self] (roll: Roll) in
-            roll.takes.first { !ids.isDisjoint(with: $0.shots.map(\.id)) && visible($0) != nil }?.id
+        for id in [rollID].compactMap({ $0 }) + index.days {
+            guard let roll = index.rolls[id], let shot = roll.shots.first(where: { ids.contains($0.id) && isVisible($0) }) else { continue }
+            go(to: roll, shot)
+            break
         }
-        if let roll, let take = holds(roll) {
-            go(.page(take))
-        } else {
-            for id in index.days {
-                guard let roll = index.rolls[id], let take = holds(roll) else { continue }
-                if let rollID { trail.append(rollID) }
-                rollID = id
-                go(.page(take))
-                break
-            }
-        }
-        // 휴지통에서 되살린 일을 취소하면 보던 장면이 사라질 수 있다.
-        if case .page(let id) = position, page == nil { move(from: id) }
+        // 휴지통에서 되살린 일을 취소하면 보던 사진이 사라질 수 있다.
+        if current == nil { settle() }
         return change
-    }
-
-    // MARK: - 장면에서 고르기
-
-    /// 동그라미 친 컷은 쓸어도 버려지지 않는다.
-    func isCircled(_ id: String, in page: Page) -> Bool {
-        decisions.decision(for: id) == .kept && (picked.contains(id) || isPending(page))
-    }
-
-    func toggleCircle(_ id: String) {
-        guard let page, page.shots.contains(where: { $0.id == id }) else { return }
-        if cuts.contains(id) {
-            cuts.remove(id)
-        } else if isCircled(id, in: page) {
-            if !isPending(page) || decisions.set(nil, for: [id]) { picked.remove(id) }
-        } else {
-            // 마지막 컷을 고르면 장면이 다 정해지므로, 지금 보이는 동그라미를 함께 기억한다.
-            let circled = page.shots.map(\.id).filter { isCircled($0, in: page) }
-            if decisions.set(.kept, for: [id]) { picked.formUnion(circled + [id]) }
-        }
-    }
-
-    func mark(_ ids: Set<String>) {
-        guard let page else { return }
-        cuts = Set(page.shots.map(\.id).filter { ids.contains($0) && isShown($0) && !isCircled($0, in: page) })
-    }
-
-    /// 휴지통을 누르면 버려질 컷. 빨간 X가 보이는 컷과 언제나 같다.
-    var dropping: [String] {
-        guard let page, page.single == nil else { return [] }
-        return page.shots.map(\.id).filter(cuts.contains)
-    }
-
-    /// 휴지통을 처음 눌렀을 때 X가 붙을 컷 수. 동그라미를 친 뒤에만 알려 준다.
-    var crossable: Int {
-        guard let page, page.single == nil, cuts.isEmpty else { return 0 }
-        let others = page.shots.count { !isCircled($0.id, in: page) }
-        return others == page.shots.count ? 0 : others
-    }
-
-    /// 모든 컷에 동그라미를 쳤다면 버릴 것이 없다.
-    var canDrop: Bool {
-        page.map { page in page.single != nil || page.shots.contains { !isCircled($0.id, in: page) } } ?? false
-    }
-
-    /// 버릴 컷을 표시하지 않고 휴지통을 누르면 동그라미 밖의 컷에 먼저 X를 그려 보여 준다.
-    func dropMarked() {
-        let targets = dropping
-        if targets.isEmpty {
-            guard let page else { return }
-            mark(Set(page.shots.map(\.id)))
-            previewed = cuts
-        } else {
-            trash(targets)
-        }
     }
 }
