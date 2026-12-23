@@ -26,12 +26,12 @@ LABELS = [
 OWNERS = [
     (r'"(?:common\.(?:photo|video)Count|feed\.left(?:Videos)?|grid\.selected(?:Videos)?)"', ["App/Tally.swift"],
      "수와 단위는 Tally의 total, left, selected로 만드세요."),
-    (r"deleteAssets\(", ["Core/Services/TrashManager.swift"],
+    (r"\bdeleteAssets\b", ["Core/Services/TrashManager.swift"],
      "원본은 TrashManager.deleteFromLibrary로만 지우세요. 하나라도 없으면 멈추는 확인이 거기 있습니다."),
-    (r"\.requestImage\(", ["Core/Services/PhotoLibraryService.swift", "Core/Services/PhotoSurvey.swift"],
+    (r"\.requestImage\w*", ["Core/Services/PhotoLibraryService.swift", "Core/Services/PhotoSurvey.swift"],
      "사진은 ShotImage나 PhotoLibraryService.images로 받으세요. 멈춤과 다시 받기가 거기 있습니다."),
-    (r"\bseen\.show\(", ["Features/Feed/ShotImage.swift"],
-     "사진을 본 것으로 치는 일은 실제로 그린 ShotImage만 합니다."),
+    (r"\bseen\.show\b", ["Features/Feed/ShotImage.swift", "Features/Clips/ClipPlayerView.swift"],
+     "사진을 본 것으로 치는 일은 실제로 그린 ShotImage와 ClipStage만 합니다."),
 ]
 
 
@@ -108,9 +108,10 @@ def check(app):
             for line in matches(pattern, text):
                 issues.add(f"{name}:{line}  [{rule}] {fix}")
         if path.suffix == ".swift":
+            code = re.sub(r"(?m)^[ \t]*//.*$", "", text)
             for pattern, owners, fix in OWNERS:
                 if name.as_posix() not in owners:
-                    for line in matches(re.compile(pattern), text):
+                    for line in matches(re.compile(pattern), code):
                         issues.add(f"{name}:{line}  {fix}")
     if issues:
         raise SystemExit("\n".join(sorted(issues)))

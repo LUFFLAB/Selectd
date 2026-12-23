@@ -14,7 +14,7 @@ DOCS = ["AGENTS.md", "HANDOFF.md", "README.md"]
 STALE = [
     (r"아직 커밋하지|커밋하지 않(?:은|았)|푸시하지 않(?:은|았)|기준 커밋 `",
      "커밋과 푸시 상태는 문서에 적지 마세요. git status -sb와 git log가 알려 줍니다."),
-    (r"(?:테스트|Testing|모음)[^.|\n]{0,12}\d+개", "테스트 수는 문서에 적지 마세요. scripts/check.py가 셉니다."),
+    (r"(?:테스트|Testing)\s*\d+개|\d+개\s*(?:테스트(?:가|를|로|와|\b)|모음)", "테스트 수는 문서에 적지 마세요. scripts/check.py가 셉니다."),
 ]
 
 
@@ -37,7 +37,9 @@ def problems(root, line):
             continue
         code = path.read_text(encoding="utf-8")
         for name in re.findall(r"`([^`(]+)[^`]*`", names):
-            wanted = rf"\bfunc {re.escape(name)}\(" if "Tests/" in target else rf"\b{re.escape(name)}\b"
+            declared = rf"func {re.escape(name)}\("
+            wanted = rf"@Test\((?:(?!\bfunc )[\s\S])*{declared}" if "Tests/" in target else (
+                rf"\b(?:func|var|let|case|struct|class|enum)\s+{re.escape(name)}\b")
             if not re.search(wanted, code):
                 yield f"{path.name}에 {name}이 없습니다. 지금 이름으로 고치거나, 지킬 동작이 사라졌으면 그 줄을 지우세요."
 
