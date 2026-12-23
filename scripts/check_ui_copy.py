@@ -1,22 +1,62 @@
-"""Check the shipped Swift literals and catalog entries, including nested plural forms."""
+"""거절된 문구와 화면 구성, 그리고 정해 둔 한 곳을 거치지 않는 코드를 찾는다.
+
+거절 목록의 원본은 LUFFLAB 작업 공간의 docs/rejected-copy.json이고, scripts/rejected_copy.json은 CI에서 쓰는 사본이다.
+원본을 고친 뒤에는 python3 scripts/check_ui_copy.py --sync를 실행한다.
+예외가 필요하면 그 줄에 "copy-allow: 이유, 만료일(YYYY-MM-DD), 승인자"를 적는다.
+"""
+from datetime import date
 import json
 from pathlib import Path
 import re
 import sys
 
-APP = Path(__file__).resolve().parents[1] / "Selectd" / "Selectd"
-RULES = [
-    (r"sort\.(?:start|swipe)|media\.review|moments\.sortSelected|한장씩정리|정리시작|%d개정리",
-     "FeedView에서 사진을 바로 보여 주세요. 별도의 시작 버튼은 빼세요."),
-    (r"deleteOthers|나머지(?:%l{0,2}d|[0-9]+|\\\(.+?\))장삭제",
-     "나머지를 한꺼번에 버리는 문구는 빼세요. 격자에서 직접 고른 사진만 버립니다(RollGridView)."),
-    (r"compare\.confirm|[AB]만남기기|체크하지않은사진은앱휴지통으로옮겨요|남길사진을골라주세요",
-     "사진을 밀거나 격자에서 직접 고르게 하세요(FeedStage, RollGridView)."),
-    (r"나중에|전체기간|추천묶음|(?:[0-9]+|%l{0,2}d)장(?:→|->)",
-     "넘기거나 미룬 상태를 글로 설명하지 마세요. 날짜는 달력에서 사진으로 보여 주세요."),
-    (r"이기기에서만사진을비교해요|비슷한사진은이기기안에서만찾아요|비슷한사진을비교하고남길컷을골라요",
-     "사진을 바로 보여 주세요. 비교 방식에 대한 반복 설명은 빼세요."),
+ROOT = Path(__file__).resolve().parents[1]
+APP = ROOT / "Selectd" / "Selectd"
+SNAPSHOT = Path(__file__).with_name("rejected_copy.json")
+SOURCE = ROOT.parents[1] / "docs" / "rejected-copy.json"
+
+# 문장 속에서는 써도 되지만 그것만으로 버튼이나 제목이 되면 안 되는 말
+LABELS = [
+    (r"나중에|전체기간", "넘기거나 미룬 상태를 글로 설명하지 마세요. 날짜는 달력에서 사진으로 보여 주세요."),
+    (r"정리시작|%d개정리", "사진을 바로 보여 주세요. 별도의 시작 버튼은 빼세요."),
+    (r"나머지\\\(.+?\)장삭제", "나머지를 한꺼번에 버리는 문구는 빼세요. 격자에서 직접 고른 사진만 버립니다(RollGridView)."),
 ]
+
+# 한 파일만 할 수 있는 일. 다른 파일에서 하면 그 파일이 맡은 확인을 건너뛰게 된다.
+OWNERS = [
+    (r'"(?:common\.(?:photo|video)Count|feed\.left(?:Videos)?|grid\.selected(?:Videos)?)"', ["App/Tally.swift"],
+     "수와 단위는 Tally의 total, left, selected로 만드세요."),
+    (r"deleteAssets\(", ["Core/Services/TrashManager.swift"],
+     "원본은 TrashManager.deleteFromLibrary로만 지우세요. 하나라도 없으면 멈추는 확인이 거기 있습니다."),
+    (r"\.requestImage\(", ["Core/Services/PhotoLibraryService.swift", "Core/Services/PhotoSurvey.swift"],
+     "사진은 ShotImage나 PhotoLibraryService.images로 받으세요. 멈춤과 다시 받기가 거기 있습니다."),
+    (r"\bseen\.show\(", ["Features/Feed/ShotImage.swift"],
+     "사진을 본 것으로 치는 일은 실제로 그린 ShotImage만 합니다."),
+]
+
+
+def allowed(line):
+    match = re.search(r"copy-allow:\s*[^,]+,\s*(\d{4}-\d{2}-\d{2}),\s*\S+", line)
+    return bool(match) and date.fromisoformat(match[1]) >= date.today()
+
+
+def shared_rules():
+    rules = json.loads(SOURCE.read_text(encoding="utf-8"))["copyRules"]
+    return [{key: rule[key] for key in ("id", "pattern", "flags", "why", "fix")}
+            for rule in rules if rule["id"].startswith("selectd-")]
+
+
+def sync():
+    SNAPSHOT.write_text(json.dumps(shared_rules(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"{SNAPSHOT.relative_to(ROOT)}를 {SOURCE}와 맞췄습니다.")
+
+
+def rejected():
+    rules = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
+    # 작업 공간 밖이나 CI에는 원본이 없으므로 사본으로만 검사한다.
+    if SOURCE.exists() and rules != shared_rules():
+        raise SystemExit("거절 목록의 사본이 원본과 다릅니다. python3 scripts/check_ui_copy.py --sync를 실행하고 함께 커밋하세요.")
+    return [(rule["id"], re.compile(rule["pattern"], re.I if "i" in rule["flags"] else 0), rule["fix"]) for rule in rules]
 
 
 def catalog_values(node):
@@ -28,17 +68,25 @@ def catalog_values(node):
                 yield from catalog_values(child)
 
 
-def strings(path):
+def labels(path, text):
     if path.suffix == ".xcstrings":
-        for key, entry in json.loads(path.read_text(encoding="utf-8"))["strings"].items():
-            yield key, key
-            for text in catalog_values(entry.get("localizations", {}).get("ko", {})):
-                yield key, text
+        for key, entry in json.loads(text)["strings"].items():
+            for value in catalog_values(entry.get("localizations", {}).get("ko", {})):
+                yield key, value
     else:
-        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            if not line.lstrip().startswith("//"):
-                for text in re.findall(r'"((?:[^"\\]|\\.)*)"', line):
-                    yield number, text
+        for number, line in enumerate(text.splitlines(), 1):
+            if not line.lstrip().startswith("//") and not allowed(line):
+                for value in re.findall(r'"((?:[^"\\]|\\.)*)"', line):
+                    yield number, value
+
+
+def matches(pattern, text):
+    lines = text.splitlines()
+    for match in pattern.finditer(text):
+        first = text.count("\n", 0, match.start())
+        last = text.count("\n", 0, max(match.start(), match.end() - 1))
+        if not any(allowed(line) for line in lines[first:last + 1]):
+            yield first + 1
 
 
 def check(app):
@@ -46,17 +94,31 @@ def check(app):
     catalogs = sorted(app.rglob("*.xcstrings"))
     if not swift or not catalogs:
         raise SystemExit(f"{app}에서 앱 Swift 파일과 문자열 카탈로그를 모두 찾을 수 없습니다.")
+    rules = rejected()
     issues = set()
     for path in swift + catalogs:
-        for location, value in strings(path):
+        name = path.relative_to(app)
+        text = path.read_text(encoding="utf-8")
+        for location, value in labels(path, text):
             compact = re.sub(r"\s+", "", value).rstrip(".!")
-            for pattern, fix in RULES:
+            for pattern, fix in LABELS:
                 if re.fullmatch(pattern, compact):
-                    issues.add(f"{path.relative_to(app)}:{location}  {fix}")
+                    issues.add(f"{name}:{location}  {fix}")
+        for rule, pattern, fix in rules:
+            for line in matches(pattern, text):
+                issues.add(f"{name}:{line}  [{rule}] {fix}")
+        if path.suffix == ".swift":
+            for pattern, owners, fix in OWNERS:
+                if name.as_posix() not in owners:
+                    for line in matches(re.compile(pattern), text):
+                        issues.add(f"{name}:{line}  {fix}")
     if issues:
         raise SystemExit("\n".join(sorted(issues)))
-    print(f"문구 검사 통과  Swift {len(swift)}개, 문자열 카탈로그 {len(catalogs)}개")
+    print(f"문구 검사 통과  Swift {len(swift)}개, 문자열 카탈로그 {len(catalogs)}개, 거절 목록 {len(rules)}개")
 
 
 if __name__ == "__main__":
-    check(Path(sys.argv[1]) if len(sys.argv) > 1 else APP)
+    if sys.argv[1:] == ["--sync"]:
+        sync()
+    else:
+        check(Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else APP)
