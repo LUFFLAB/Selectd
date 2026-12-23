@@ -19,7 +19,7 @@ final class PhotoLibraryService: NSObject, PHPhotoLibraryChangeObserver {
     private(set) var hasSurveyed = false
     @ObservationIgnored private let survey = PhotoSurvey()
 
-    @ObservationIgnored private let imageManager = PHCachingImageManager()
+    @ObservationIgnored private let imageManager: PHCachingImageManager
     @ObservationIgnored private let small = PhotoLibraryService.cache(megabytes: 48)
     @ObservationIgnored private let large = PhotoLibraryService.cache(megabytes: 120)
     /// 흐린 미리보기라도 알아볼 크기로 화면에 나온 사진
@@ -29,6 +29,11 @@ final class PhotoLibraryService: NSObject, PHPhotoLibraryChangeObserver {
     @ObservationIgnored private var fetched: Set<String> = []
     @ObservationIgnored private var fetching: [String: (turn: UUID, request: PHImageRequestID)] = [:]
     @ObservationIgnored private var waiting: [String] = []
+
+    init(images: PHCachingImageManager = PHCachingImageManager()) {
+        imageManager = images
+        super.init()
+    }
 
     private static func cache(megabytes: Int) -> NSCache<NSString, UIImage> {
         let cache = NSCache<NSString, UIImage>()
@@ -105,7 +110,23 @@ final class PhotoLibraryService: NSObject, PHPhotoLibraryChangeObserver {
         return nil
     }
 
-    func request(_ id: String, _ size: ImageSize, completion: @escaping (UIImage?, _ final: Bool) -> Void) -> PHImageRequestID? {
+    /// 흐린 사진부터 차례로 나오고 선명한 사진이 마지막이다. 선명한 사진 없이 끝나면 받지 못한 것이다.
+    /// 받는 쪽이 그만두면 요청도 멈춘다.
+    func images(_ id: String, _ size: ImageSize) -> AsyncStream<(image: UIImage, final: Bool)> {
+        AsyncStream { continuation in
+            let request = request(id, size) { image, final in
+                if let image { continuation.yield((image, final)) }
+                if final { continuation.finish() }
+            }
+            guard let request else { return }
+            continuation.onTermination = { [weak self] _ in
+                Task { @MainActor [weak self] in self?.cancel(request) }
+            }
+        }
+    }
+
+    /// 답은 언제나 `final`로 끝난다. 답이 오지 않는 길이 있으면 기다리는 화면이 흐린 채로 멈춘다.
+    private func request(_ id: String, _ size: ImageSize, completion: @escaping (UIImage?, _ final: Bool) -> Void) -> PHImageRequestID? {
         guard let asset = assets[id] else {
             completion(nil, true)
             return nil
@@ -118,11 +139,13 @@ final class PhotoLibraryService: NSObject, PHPhotoLibraryChangeObserver {
         return imageManager.requestImage(for: asset, targetSize: target, contentMode: .aspectFit, options: options) { [weak self] image, info in
             let degraded = (info?[PHImageResultIsDegradedKey] as? Bool) ?? false
             let cancelled = (info?[PHImageCancelledKey] as? Bool) ?? false
-            guard !cancelled else { return }
-            let failed = info?[PHImageErrorKey] != nil
+            let failed = cancelled || info?[PHImageErrorKey] != nil
             Task { @MainActor [weak self] in
                 // 그사이 사진 앱에서 편집했으면 편집 전 사진을 쓰지 않는다.
-                guard let current = self?.assets[id], current.modificationDate == asset.modificationDate else { return }
+                guard let current = self?.assets[id], current.modificationDate == asset.modificationDate else {
+                    completion(nil, true)
+                    return
+                }
                 if !degraded, !failed, let image, let pixels = image.cgImage {
                     self?.cache(size).setObject(image, forKey: Self.key(id, size), cost: pixels.bytesPerRow * pixels.height)
                 }
@@ -135,7 +158,7 @@ final class PhotoLibraryService: NSObject, PHPhotoLibraryChangeObserver {
         if size != .strip { seen.insert(id) }
     }
 
-    func cancel(_ request: PHImageRequestID) { imageManager.cancelImageRequest(request) }
+    private func cancel(_ request: PHImageRequestID) { imageManager.cancelImageRequest(request) }
 
     /// 곧 볼 사진만 미리 읽고, 지나간 요청은 멈춘다.
     func warm(_ ids: [String], _ size: ImageSize) {
