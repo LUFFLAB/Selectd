@@ -23,7 +23,7 @@ final class PhotoLibraryService: NSObject, PHPhotoLibraryChangeObserver {
     @ObservationIgnored private let small = PhotoLibraryService.cache(megabytes: 48)
     @ObservationIgnored private let large = PhotoLibraryService.cache(megabytes: 120)
     @ObservationIgnored let seen = SeenPhotos()
-    @ObservationIgnored private var warming: [String: PHImageRequestID] = [:]
+    @ObservationIgnored private var warming: [String: (turn: UUID, request: PHImageRequestID)] = [:]
     /// iCloud에서 기기로 받아 둔 사진
     @ObservationIgnored private var fetched: Set<String> = []
     @ObservationIgnored private var fetching: [String: (turn: UUID, request: PHImageRequestID)] = [:]
@@ -158,21 +158,19 @@ final class PhotoLibraryService: NSObject, PHPhotoLibraryChangeObserver {
     /// 곧 볼 사진만 미리 읽고, 지나간 요청은 멈춘다.
     func warm(_ ids: [String], _ size: ImageSize) {
         let wanted = Set(ids.map { "\($0)#\(size.rawValue)" })
-        for (key, request) in warming where key.hasSuffix("#\(size.rawValue)") && !wanted.contains(key) {
-            cancel(request)
+        for (key, warm) in warming where key.hasSuffix("#\(size.rawValue)") && !wanted.contains(key) {
+            cancel(warm.request)
             warming[key] = nil
         }
         for id in ids {
             let key = "\(id)#\(size.rawValue)"
             guard warming[key] == nil, cache(size).object(forKey: key as NSString) == nil else { continue }
-            var finished = false
+            let turn = UUID()
             let request = request(id, size) { [weak self] _, final in
-                if final {
-                    finished = true
-                    self?.warming[key] = nil
-                }
+                // 멈춘 요청의 늦은 답이 새 요청을 지우지 않게 한다.
+                if final, self?.warming[key]?.turn == turn { self?.warming[key] = nil }
             }
-            if !finished, let request { warming[key] = request }
+            if let request { warming[key] = (turn, request) }
         }
     }
 

@@ -34,7 +34,7 @@ struct HomePicks {
             let shots = pending(id)
             guard !shots.isEmpty else { return nil }
             return Pick(id: id, covers: Self.spread(shots, covers), title: title,
-                        detail: [dates, Tally(shots).total].compactMap { $0 }.joined(separator: " · "),
+                        detail: [dates, Tally(shots.count, of: index.rolls[id]?.shots ?? shots).total].compactMap { $0 }.joined(separator: " · "),
                         target: .deck(roll: id, shot: shots[0].id))
         }
 

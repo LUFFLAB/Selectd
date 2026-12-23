@@ -27,7 +27,7 @@ extension DecisionManager {
 @MainActor
 func reviewed(_ ids: [String]) -> [ReviewedPhoto] {
     let seen = SeenPhotos()
-    for id in ids { seen.show(id, in: UUID(), hasPicture: true) }
+    for id in ids { seen.show(id, hasPicture: true) }
     return seen.photos(picked: ids)
 }
 

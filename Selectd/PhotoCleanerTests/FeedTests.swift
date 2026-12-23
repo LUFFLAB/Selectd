@@ -9,7 +9,7 @@ struct FeedTests {
     private let seen = SeenPhotos()
 
     private func feed(_ index: RollIndex, today: Date = noon) -> FeedModel {
-        for id in index.days.flatMap({ index.rolls[$0]!.shots.map(\.id) }) { seen.show(id, in: UUID(), hasPicture: true) }
+        for id in index.days.flatMap({ index.rolls[$0]!.shots.map(\.id) }) { seen.show(id, hasPicture: true) }
         let model = FeedModel(decisions: box.open(), seen: seen, defaults: box.defaults, today: { today })
         model.update(index)
         return model
@@ -443,9 +443,9 @@ struct FeedTests {
         model.update(RollIndex(shots))
         #expect(!model.trash())
         #expect(model.current?.id == "s0")
-        seen.show("s0", in: UUID(), hasPicture: false)
+        seen.show("s0", hasPicture: false)
         #expect(!model.trash())
-        seen.show("s0", in: UUID(), hasPicture: true)
+        seen.show("s0", hasPicture: true)
         #expect(model.trash())
         #expect(!model.trash())
         #expect(model.decisions.trashedIDs == ["s0"])
@@ -453,17 +453,16 @@ struct FeedTests {
         #expect(seen.photo("s0") == nil)
     }
 
-    @Test("전체 선택에서 빈칸으로 보이는 사진만 빠지고, 화면 아래에 있는 사진은 함께 버려진다")
+    @Test("전체 선택에서 빈칸으로 나온 사진만 빠지고, 화면 아래에 있는 사진은 함께 버려진다")
     func blankPhotosStaySelected() {
         let seen = SeenPhotos()
         let model = FeedModel(decisions: box.open(), seen: seen, defaults: box.defaults, today: { noon })
         model.update(RollIndex(singles(4)))
-        let blank = UUID()
-        seen.show("s0", in: UUID(), hasPicture: true)
-        seen.show("s1", in: blank, hasPicture: false)
+        seen.show("s0", hasPicture: true)
+        seen.show("s1", hasPicture: false)
         #expect(model.decide(["s0", "s1", "s2", "s3"], .trashed) == ["s0", "s2", "s3"])
         #expect(model.decisions.decision(for: "s1") == nil)
-        seen.show("s1", in: blank, hasPicture: true)
+        seen.show("s1", hasPicture: true)
         #expect(model.decide(["s1"], .trashed) == ["s1"])
     }
 }

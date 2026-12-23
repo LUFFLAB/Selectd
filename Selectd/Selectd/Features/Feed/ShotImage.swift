@@ -12,7 +12,6 @@ struct ShotImage: View {
     /// 원하는 크기를 받기 전에 보여 주는 작은 사진
     @State private var rough: (key: Key, image: UIImage)?
     @State private var missing = false
-    @State private var view = UUID()
 
     /// 사진 앱에서 편집하면 달라져, 편집 전 사진을 보고 정하지 않게 한다.
     private struct Key: Equatable {
@@ -48,7 +47,6 @@ struct ShotImage: View {
             .task(id: key) { await load(key) }
             .onAppear { report(hasPicture) }
             .onChange(of: Look(id: id, isShown: isShown, hasPicture: hasPicture)) { _, look in report(look.hasPicture) }
-            .onDisappear { photos.seen.leave(view) }
             .accessibilityHidden(true)
     }
 
@@ -60,7 +58,7 @@ struct ShotImage: View {
 
     /// 알아보기 어려운 작은 그림과 가려진 그림은 알리지 않는다.
     private func report(_ hasPicture: Bool) {
-        if isShown, size != .strip { photos.seen.show(id, in: view, hasPicture: hasPicture) }
+        if isShown, size != .strip { photos.seen.show(id, hasPicture: hasPicture) }
     }
 
     private func picture(_ image: UIImage) -> Image { Image(uiImage: image).resizable() }

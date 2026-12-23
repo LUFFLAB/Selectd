@@ -50,6 +50,8 @@ struct ClipStage: View {
         }
         .onChange(of: held) { _, held in playback.setScrubbing(held) }
         .onChange(of: muted) { _, muted in playback.isMuted = muted }
+        // 포스터를 받지 못해도 영상이 나오면 본 것이다.
+        .onChange(of: playback.isReady) { _, ready in if ready { photos.seen.show(shot.id, hasPicture: true) } }
         .onDisappear { playback.stop() }
     }
 }
