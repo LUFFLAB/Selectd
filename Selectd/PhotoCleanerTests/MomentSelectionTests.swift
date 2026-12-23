@@ -9,8 +9,8 @@ struct MomentSelectionTests {
     @Test("체크가 이어지는 도중 두 번째 사진에서 쓸면 앞선 사진도 유지하고 되짚을 수 있다")
     func continueChecks() {
         let ids = ["a", "b", "c", "d", "e", "f"]
-        var choice = PhotoRange(start: 1, initial: [])
-        choice.resume(["a", "b"], in: ids, columns: 3, leading: 0, right: true)
+        var choice = PhotoRange(start: 1, initial: [], preview: ["a", "b"],
+                                in: ids, columns: 3, leading: 0, right: true)
         #expect(choice.drag(through: 1, in: ids) == ["a", "b"])
         #expect(choice.drag(through: 2, in: ids) == ["a", "b", "c"])
         #expect(choice.drag(through: 4, in: ids) == ["a", "b", "c", "d", "e"])
@@ -21,8 +21,8 @@ struct MomentSelectionTests {
     @Test("손가락이 표시를 따라잡을 때까지 양방향 모두 체크를 유지한다", arguments: [true, false])
     func catchUp(right: Bool) {
         let ids = ["a", "b", "c", "d", "e"]
-        var choice = PhotoRange(start: right ? 2 : 4, initial: [])
-        choice.resume(["c", "d", "e"], in: ids, columns: 3, leading: 1, right: right)
+        var choice = PhotoRange(start: right ? 2 : 4, initial: [], preview: ["c", "d", "e"],
+                                in: ids, columns: 3, leading: 1, right: right)
         for i in [right ? 2 : 4, 3, right ? 4 : 2] {
             #expect(choice.drag(through: i, in: ids) == ["c", "d", "e"])
         }
@@ -33,12 +33,12 @@ struct MomentSelectionTests {
     func isolatedChecks() {
         let ids = ["a", "b", "c", "d", "e", "f"]
         for start in [2, 3, 4] {
-            var choice = PhotoRange(start: start, initial: [])
-            choice.resume(["a"], in: ids, columns: 3, leading: 0, right: true)
+            var choice = PhotoRange(start: start, initial: [], preview: ["a"],
+                                    in: ids, columns: 3, leading: 0, right: true)
             #expect(choice.drag(through: start, in: ids) == [ids[start]])
         }
-        var choice = PhotoRange(start: 1, initial: ["b", "d"])
-        choice.resume(["a", "b"], in: ids, columns: 3, leading: 0, right: true)
+        var choice = PhotoRange(start: 1, initial: ["b", "d"], preview: ["a", "b"],
+                                in: ids, columns: 3, leading: 0, right: true)
         #expect(choice.drag(through: 2, in: ids) == ["d"])
     }
 
@@ -107,13 +107,15 @@ struct MomentSelectionTests {
     @Test("사진 위를 쓸어서 선택하고 반대로 움직이면 쓸기 전 상태를 복원한다")
     func rangeSelection() {
         let ids = ["a", "b", "c", "d", "e", "f"]
-        let pick = PhotoRange(start: 1, initial: ["a", "d"])
-        #expect(pick.selection(through: 4, in: ids) == ["a", "b", "c", "d", "e"])
-        #expect(pick.selection(through: 2, in: ids) == ["a", "b", "c", "d"])
-        let exclude = PhotoRange(start: 4, initial: Set(ids))
-        #expect(exclude.selection(through: 1, in: ids) == ["a", "f"])
-        #expect(exclude.selection(through: 3, in: ids) == ["a", "b", "c", "f"])
-        #expect(exclude.selection(through: 7, in: ids) == Set(ids))
+        var pick = PhotoRange(start: 1, initial: ["a", "d"], preview: [], in: ids,
+                              columns: 3, leading: 0, right: true)
+        #expect(pick.drag(through: 4, in: ids) == ["a", "b", "c", "d", "e"])
+        #expect(pick.drag(through: 2, in: ids) == ["a", "b", "c", "d"])
+        var exclude = PhotoRange(start: 4, initial: Set(ids), preview: [], in: ids,
+                                 columns: 3, leading: 0, right: true)
+        #expect(exclude.drag(through: 1, in: ids) == ["a", "f"])
+        #expect(exclude.drag(through: 3, in: ids) == ["a", "b", "c", "f"])
+        #expect(exclude.drag(through: 7, in: ids) == Set(ids))
     }
 
     @Test("200장을 동시에 휴지통에 넣고 선택하지 않은 사진과 기존 결정은 유지한다")

@@ -5,12 +5,10 @@ struct PhotoRange {
     let initial: Set<String>
     private var heldEdge: Int?
 
-    init(start: Int, initial: Set<String>) {
+    init(start: Int, initial: Set<String>, preview: Set<String>, in ids: [String],
+         columns: Int, leading: Int, right: Bool) {
         self.start = start
         self.initial = initial
-    }
-
-    mutating func resume(_ preview: Set<String>, in ids: [String], columns: Int, leading: Int, right: Bool) {
         guard initial.isEmpty, !preview.isEmpty, ids.indices.contains(start), columns > 0 else { return }
         let row = (start + leading) / columns * columns - leading
         let visible = ids[max(0, row)..<min(ids.count, row + columns)]
@@ -19,7 +17,7 @@ struct PhotoRange {
         guard last < visible.endIndex, visible[first...last].allSatisfy(preview.contains),
               (first - 1...last + 1).contains(start) else { return }
         heldEdge = right ? max(start, last) : min(start, first)
-        start = right ? min(start, first) : max(start, last)
+        self.start = right ? min(start, first) : max(start, last)
     }
 
     mutating func drag(through end: Int, in ids: [String]) -> Set<String> {
@@ -33,7 +31,7 @@ struct PhotoRange {
         return selection(through: end, in: ids)
     }
 
-    func selection(through end: Int, in ids: [String]) -> Set<String> {
+    private func selection(through end: Int, in ids: [String]) -> Set<String> {
         guard ids.indices.contains(start), ids.indices.contains(end) else { return initial }
         let span = ids[min(start, end)...max(start, end)]
         return initial.contains(ids[start]) ? initial.subtracting(span) : initial.union(span)
@@ -125,11 +123,9 @@ struct PhotoRangeGesture: UIGestureRecognizerRepresentable {
             let origin = CGPoint(x: point.x - translation.x, y: point.y - translation.y)
             guard let start = PhotoPinch.tile(at: origin, columns: grid.columns, pitch: grid.pitch,
                                               count: grid.ids.count, leading: grid.leading) else { return }
-            var range = PhotoRange(start: start, initial: grid.selection)
-            range.resume(grid.onBegin(), in: grid.ids, columns: grid.columns,
-                         leading: grid.leading, right: pan.velocity(in: pan.view).x > 0)
+            range = PhotoRange(start: start, initial: grid.selection, preview: grid.onBegin(), in: grid.ids,
+                               columns: grid.columns, leading: grid.leading, right: pan.velocity(in: pan.view).x > 0)
             self.pan = pan
-            self.range = range
             if let scroll { gridTop = pan.location(in: scroll).y - point.y }
             move(to: point)
         }

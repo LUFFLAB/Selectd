@@ -69,35 +69,36 @@ struct SwipeActionTests {
           arguments: [0.09, 0.27, 0.48, 0.75, 0.97, 1.11])
     func continuePinch(elapsed: TimeInterval) {
         let start = PhotoPinch.preview(at: elapsed)
-        let pinch = PhotoPinch.Direction.inward
+        let pinch = PhotoPinch.Direction.inward(startingAt: start)
         #expect(start > 0 && start <= PhotoPinch.previewProgress)
-        #expect(pinch.progress(1, startingAt: start) == start)
-        #expect(pinch.progress(0.95, startingAt: start) > start)
-        #expect(pinch.progress(1.05, startingAt: start) < start)
-        #expect(pinch.progress(0.4, startingAt: start) == 1)
+        #expect(pinch.progress(1) == start)
+        #expect(pinch.progress(0.95) > start)
+        #expect(pinch.progress(1.05) < start)
+        #expect(pinch.progress(0.4) == 1)
     }
 
     @Test("미리보기만으로 선택 화면이 열리지 않고 이어서 오므린 만큼 반영한다")
     func pinchThreshold() {
         let held = PhotoPinch.preview(at: 0.5)
-        let pinch = PhotoPinch.Direction.inward
+        let pinch = PhotoPinch.Direction.inward(startingAt: held)
+        let fresh = PhotoPinch.Direction.inward(startingAt: 0)
         #expect(PhotoPinch.preview(at: 0) == 0)
         #expect(PhotoPinch.preview(at: 1.2) == 0)
-        #expect(pinch.progress(1, startingAt: held) < PhotoPinch.commitProgress)
-        #expect(pinch.progress(0.9) < PhotoPinch.commitProgress)
-        #expect(pinch.progress(0.9, startingAt: held) > PhotoPinch.commitProgress)
-        #expect(abs(pinch.progress(0.9, startingAt: held) - pinch.progress(0.82 * 0.9)) < 0.0001)
+        #expect(pinch.progress(1) < PhotoPinch.commitProgress)
+        #expect(fresh.progress(0.9) < PhotoPinch.commitProgress)
+        #expect(pinch.progress(0.9) > PhotoPinch.commitProgress)
+        #expect(abs(pinch.progress(0.9) - fresh.progress(0.82 * 0.9)) < 0.0001)
     }
 
     @Test("오므리기와 벌리기를 구분하고 작은 움직임은 취소한다")
     func pinchDirections() {
         #expect(PhotoPinch.previewProgress > 0)
         #expect(PhotoPinch.previewProgress < PhotoPinch.commitProgress)
-        #expect(PhotoPinch.Direction.inward.progress(1.3) == 0)
+        #expect(PhotoPinch.Direction.inward(startingAt: 0).progress(1.3) == 0)
         #expect(PhotoPinch.Direction.outward.progress(0.7) == 0)
-        #expect(PhotoPinch.Direction.inward.progress(0.92) < PhotoPinch.commitProgress)
+        #expect(PhotoPinch.Direction.inward(startingAt: 0).progress(0.92) < PhotoPinch.commitProgress)
         #expect(PhotoPinch.Direction.outward.progress(1.1) < PhotoPinch.commitProgress)
-        #expect(PhotoPinch.Direction.inward.progress(0.4) == 1)
+        #expect(PhotoPinch.Direction.inward(startingAt: 0).progress(0.4) == 1)
         #expect(PhotoPinch.Direction.outward.progress(2) == 1)
     }
 

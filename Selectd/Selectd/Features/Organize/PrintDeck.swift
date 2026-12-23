@@ -79,9 +79,10 @@ struct PrintDeck<Header: View>: View {
                 .frame(maxHeight: .infinity, alignment: .top)
                 .background((grid == nil ? Color.black : Color.canvas).ignoresSafeArea())
                 .statusBarHidden(!browsing)
-                .gesture(PhotoPinch(direction: .inward, enabled: overview != nil && !inspecting && !browsing
-                                    && departure == nil && !model.isBusy && selection == nil,
-                                    initialProgress: fold, contact: pinchContact) { _, progress in
+                .gesture(PhotoPinch(direction: .inward(startingAt: fold),
+                                    enabled: overview != nil && !inspecting && !browsing && departure == nil
+                                        && !model.isBusy && selection == nil,
+                                    contact: pinchContact) { _, progress in
                     preparingGrid = false
                     pinching = true
                     holdingPreview = false

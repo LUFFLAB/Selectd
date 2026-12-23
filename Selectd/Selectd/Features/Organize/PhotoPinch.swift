@@ -9,7 +9,7 @@ struct DeckOverview {
 
 struct PhotoPinch: UIGestureRecognizerRepresentable {
     static let commitProgress: CGFloat = 0.38
-    static let previewProgress = Direction.inward.progress(0.82)
+    static let previewProgress = Direction.inward(startingAt: 0).progress(0.82)
 
     static func preview(at elapsed: TimeInterval) -> CGFloat {
         let t = min(1, max(0, min(elapsed / 0.38, (1.13 - elapsed) / 0.44)))
@@ -17,11 +17,12 @@ struct PhotoPinch: UIGestureRecognizerRepresentable {
     }
 
     enum Direction {
-        case inward, outward
+        case inward(startingAt: CGFloat)
+        case outward
 
-        func progress(_ scale: CGFloat, startingAt start: CGFloat = 0) -> CGFloat {
+        func progress(_ scale: CGFloat) -> CGFloat {
             switch self {
-            case .inward: min(1, max(0, start + (1 - scale) * (1 / 0.55 - start)))
+            case .inward(let start): min(1, max(0, start + (1 - scale) * (1 / 0.55 - start)))
             case .outward: min(1, max(0, (scale - 1) / 0.85))
             }
         }
@@ -29,7 +30,6 @@ struct PhotoPinch: UIGestureRecognizerRepresentable {
 
     let direction: Direction
     let enabled: Bool
-    var initialProgress: CGFloat = 0
     var contact: ((Int) -> Void)?
     let change: (CGPoint, CGFloat) -> Void
     let end: (Bool) -> Void
@@ -50,7 +50,7 @@ struct PhotoPinch: UIGestureRecognizerRepresentable {
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var anchor: CGPoint?
-        var start: CGFloat = 0
+        var direction: Direction?
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                                shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
@@ -74,14 +74,16 @@ struct PhotoPinch: UIGestureRecognizerRepresentable {
     }
 
     func handleUIGestureRecognizerAction(_ gesture: Recognizer, context: Context) {
-        if gesture.state == .began { context.coordinator.start = initialProgress }
-        let progress = direction.progress(gesture.scale, startingAt: context.coordinator.start)
+        if gesture.state == .began { context.coordinator.direction = direction }
+        guard let initial = context.coordinator.direction else { return }
+        let progress = initial.progress(gesture.scale)
         switch gesture.state {
         case .began, .changed:
             let anchor = context.coordinator.anchor ?? context.converter.localLocation
             context.coordinator.anchor = anchor
             change(anchor, progress)
         case .ended, .cancelled, .failed:
+            context.coordinator.direction = nil
             guard context.coordinator.anchor != nil else { return }
             context.coordinator.anchor = nil
             end(gesture.state == .ended && progress >= Self.commitProgress)
