@@ -531,6 +531,30 @@ struct FeedTests {
         #expect(HomePicks.pending(groups, model: model, index: model.index).map { $0.map(\.id) } == [["s1", "s2"]])
     }
 
+    @Test("비슷한 사진에서 몇 장을 지워도 묶음의 자리가 그대로이고, 되돌리면 있던 자리로 돌아온다")
+    func lookAlikesStayInPlace() {
+        let model = feed(RollIndex(singles(15)))
+        let groups = [0..<8, 8..<13, 13..<15].map { LookAlikes(ids: $0.map { "s\($0)" }) }
+        var list = SteadyGroups()
+        func update() { list.update(HomePicks.pending(groups, model: model, index: model.index)) }
+        update()
+        let ids = list.groups.map(\.id)
+        #expect(list.groups.map(\.shots.count) == [8, 5, 2])
+
+        model.trash(picked: ["s0", "s1", "s2", "s3"])
+        update()
+        #expect(list.groups.map(\.shots.count) == [4, 5, 2])
+        #expect(list.groups.map(\.id) == ids)
+
+        model.trash(picked: ["s4", "s5", "s6", "s7"])
+        update()
+        #expect(list.groups.map(\.shots.count) == [5, 2])
+        model.decisions.undo()
+        update()
+        #expect(list.groups.map(\.shots.count) == [4, 5, 2])
+        #expect(list.groups.map(\.id) == ids)
+    }
+
     @Test("그림이 뜨지 않았거나 뒤에 가려진 사진은 버려지지 않고 그 자리에 머문다")
     func unseenPhotosStay() {
         let shots = singles(3)

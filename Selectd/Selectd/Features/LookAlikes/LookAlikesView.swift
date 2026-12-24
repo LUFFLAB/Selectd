@@ -5,7 +5,7 @@ struct LookAlikesView: View {
     let model: FeedModel
     @Environment(PhotoLibraryService.self) private var photos
     @Environment(\.dismiss) private var dismiss
-    @State private var groups: [[Shot]] = []
+    @State private var list = SteadyGroups()
     @State private var selection: Set<String> = []
     /// 방금 이 화면에서 정한 시점. 그 뒤로 달라지지 않았을 때만 되돌린다.
     @State private var decided: Int?
@@ -17,7 +17,7 @@ struct LookAlikesView: View {
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 18) {
-                ForEach(groups, id: \.[0].id) { shots in group(shots) }
+                ForEach(list.groups) { group($0.shots) }
             }
             .padding(.vertical, 8)
         }
@@ -31,7 +31,7 @@ struct LookAlikesView: View {
                 }
             }, delete: { delete(Array(selection)) })
         }
-        .navigationTitle(selection.isEmpty ? String(localized: "home.lookAlikes") : Tally(selection.count, of: groups.flatMap { $0 }).selected)
+        .navigationTitle(selection.isEmpty ? String(localized: "home.lookAlikes") : Tally(selection.count, of: list.groups.flatMap(\.shots)).selected)
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: model.decisions.revision, initial: true) { gather() }
         .onChange(of: photos.loads) { gather() }
@@ -39,10 +39,10 @@ struct LookAlikesView: View {
         .onChange(of: photos.hasSurveyed) { gather() }
     }
 
-    /// 많이 찍은 장면부터 보여 준다. 화면에서 사라진 사진은 고른 것에서도 뺀다.
+    /// 처음에는 많이 찍은 장면부터 보여 주고, 지우는 동안에는 자리를 바꾸지 않는다. 화면에서 사라진 사진은 고른 것에서도 뺀다.
     private func gather() {
         let found = HomePicks.pending(photos.lookAlikes, model: model, index: model.index)
-        withAnimation(groups.isEmpty ? nil : .snappy(duration: 0.3)) { groups = found }
+        withAnimation(list.groups.isEmpty ? nil : .snappy(duration: 0.3)) { list.update(found) }
         selection.formIntersection(found.joined().map(\.id))
         if found.isEmpty, photos.hasSurveyed, model.decisions.revision != decided { dismiss() }
     }
@@ -109,5 +109,29 @@ struct LookAlikesView: View {
         decided = model.decisions.revision
         selection.subtract(done)
         Haptic.drop.play()
+    }
+}
+
+/// 몇 장을 지워 묶음이 작아져도 보던 자리에 둔다. 없어진 묶음을 되돌리면 있던 자리로 돌아온다.
+struct SteadyGroups {
+    struct Group: Identifiable {
+        let id: Int
+        let shots: [Shot]
+    }
+
+    private(set) var groups: [Group] = []
+    private var places: [String: Int] = [:]
+    private var next = 0
+
+    mutating func update(_ found: [[Shot]]) {
+        var taken: Set<Int> = []
+        groups = found.map { shots in
+            var place = next
+            if let known = shots.compactMap({ places[$0.id] }).first(where: { !taken.contains($0) }) { place = known } else { next += 1 }
+            taken.insert(place)
+            for shot in shots { places[shot.id] = place }
+            return Group(id: place, shots: shots)
+        }
+        .sorted { $0.id < $1.id }
     }
 }
