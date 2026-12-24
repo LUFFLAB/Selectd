@@ -2,6 +2,7 @@ import Photos
 import PhotosUI
 import StoreKit
 import SwiftUI
+import WidgetKit
 
 /// 홈이나 정리 탭에서 고르면 정리 화면이 그 위를 덮고, 나가면 고르던 자리로 돌아간다.
 struct MainView: View {
@@ -74,7 +75,13 @@ struct MainView: View {
         .onAppear { PHPhotoLibrary.shared().register(photos) }
         .onDisappear { PHPhotoLibrary.shared().unregisterChangeObserver(photos) }
         .onChange(of: scene) { _, phase in
-            if phase == .active { photos.refresh() }
+            switch phase {
+            case .active:
+                if decisions.refresh(), photos.hasLoaded { model.update(photos.index) }
+                photos.refresh()
+            case .background: WidgetCenter.shared.reloadAllTimelines()
+            default: break
+            }
         }
         .task(id: photos.revision) {
             await photos.load()

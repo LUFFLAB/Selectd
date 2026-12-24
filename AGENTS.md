@@ -1,6 +1,6 @@
 # Selectd 작업 기준
 
-먼저 [인수인계](HANDOFF.md)와 `git status -sb`를 확인한다. 이 저장소는 앱 하나와 Swift Testing 테스트 타깃을 담고 있다. [README](README.md)는 프로젝트 입구다. 이전 스토어 이미지와 과거 설계 문서는 당시 구현 자료다.
+먼저 [인수인계](HANDOFF.md)와 `git status -sb`를 확인한다. 이 저장소는 앱 하나와 홈 화면 위젯, Swift Testing 테스트 타깃을 담고 있다. [README](README.md)는 프로젝트 입구다. 이전 스토어 이미지와 과거 설계 문서는 당시 구현 자료다.
 
 ## 작업과 검증
 
@@ -19,6 +19,8 @@
 | 정한 사진은 다시 켜도 나오지 않고 보던 사진부터 이어진다. 정리 탭은 날짜를 고르는 화면이고 하던 자리나 남은 사진이 있는 날을 아래 막대로 권한다. 홈에서 고른 묶음은 끝나면 홈으로 돌아가고 다른 묶음으로 튀지 않는다. | [FeedTests](Selectd/PhotoCleanerTests/FeedTests.swift)의 `resume`, `resumeBurst`, `upNext`, `paused`, `bundleEnds`, `bundlesStayApart`, `bundleVanishes`, [DecisionTests](Selectd/PhotoCleanerTests/DecisionTests.swift)의 `relaunch` |
 | 정리하는 사이 사진이 늘거나 줄어 여행이 나뉘어도 보던 사진부터 이어진다. | [FeedModel](Selectd/Selectd/Features/Feed/FeedModel.swift)의 `follow`, [FeedTests](Selectd/PhotoCleanerTests/FeedTests.swift)의 `tripSplits`, `tripSplitsWhileClosed`, `tripRemainderIsSmall`, `tripSplitsBehind` |
 | 저장에 성공한 뒤에만 다음으로 넘어간다. 기록을 읽거나 줄이지 못해도 앞선 결정을 잃지 않는다. | [DecisionManager](Selectd/Selectd/Core/Services/DecisionManager.swift)의 `ready`와 `commit`이 Bool을 돌려준다. [FeedTests](Selectd/PhotoCleanerTests/FeedTests.swift)의 `failedWrite`, [DecisionTests](Selectd/PhotoCleanerTests/DecisionTests.swift)의 `tornWrite`, `failedCompaction` |
+| 위젯에서 정한 사진은 앱에 그대로 이어지고, 위젯이 없던 버전의 기록도 잃지 않는다. | 앱과 위젯은 App Group의 기록 하나를 함께 쓴다. [DecisionManager](Selectd/Selectd/Core/Services/DecisionManager.swift)의 `widget`, `refresh`, [DecisionTests](Selectd/PhotoCleanerTests/DecisionTests.swift)의 `movesLog`, `widgetTaps` |
+| 위젯은 화면에 나온 사진만 정하고 스크린샷은 띄우지 않는다. | [SortWidget](Selectd/SelectdWidget/SortWidget.swift)의 `DecideIntent`, `isPending`. 자동 검사가 없어 고치면 시뮬레이터 홈 화면에서 눌러 본다. |
 | 왼쪽으로 밀면 버리고 오른쪽으로 밀면 남긴다. 위아래로 치우친 손짓으로는 아무것도 정하지 않는다. | [SwipeMotion](Selectd/Selectd/Features/Feed/SwipeMotion.swift), [GestureTests](Selectd/PhotoCleanerTests/GestureTests.swift)의 `directions`, `flicks`, `moves`, `tilt` |
 | 밀 때 뒤에 깔린 사진과 실제로 넘어가는 사진이 같다. 큰 보관함에서도 프레임마다 다시 찾지 않는다. | [FeedModel](Selectd/Selectd/Features/Feed/FeedModel.swift)의 `destination(after:)`, `ahead`, [FeedTests](Selectd/PhotoCleanerTests/FeedTests.swift)의 `previewMatches`, `previewIsRemembered`, `largeRoll` |
 | 앞으로 볼 사진을 실제로 넘어갈 순서대로 미리 받는다. | [PhotoLibraryService](Selectd/Selectd/Core/Services/PhotoLibraryService.swift)의 `fetchAhead`, [FeedTests](Selectd/PhotoCleanerTests/FeedTests.swift)의 `queue`. |

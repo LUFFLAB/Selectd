@@ -12,6 +12,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "Selectd" / "Selectd"
+WIDGET = "SelectdWidget/SortWidget.swift"
 SNAPSHOT = Path(__file__).with_name("rejected_copy.json")
 SOURCE = ROOT.parents[1] / "docs" / "rejected-copy.json"
 
@@ -28,10 +29,10 @@ OWNERS = [
      "수와 단위는 Tally의 total, left, selected로 만드세요."),
     (r"\bdeleteAssets\b", ["Core/Services/TrashManager.swift"],
      "원본은 TrashManager.deleteFromLibrary로만 지우세요. 하나라도 없으면 멈추는 확인이 거기 있습니다."),
-    (r"\.requestImage\w*", ["Core/Services/PhotoLibraryService.swift", "Core/Services/PhotoSurvey.swift"],
+    (r"\.requestImage\w*", ["Core/Services/PhotoLibraryService.swift", "Core/Services/PhotoSurvey.swift", WIDGET],
      "사진은 ShotImage나 PhotoLibraryService.images로 받으세요. 멈춤과 다시 받기가 거기 있습니다."),
-    (r"\bseen\.show\b", ["Features/Feed/ShotImage.swift", "Features/Clips/ClipPlayerView.swift"],
-     "사진을 본 것으로 치는 일은 실제로 그린 ShotImage와 ClipStage만 합니다."),
+    (r"\bseen\.show\b", ["Features/Feed/ShotImage.swift", "Features/Clips/ClipPlayerView.swift", WIDGET],
+     "사진을 본 것으로 치는 일은 실제로 그린 ShotImage와 ClipStage, 위젯만 합니다."),
 ]
 
 
@@ -90,14 +91,14 @@ def matches(pattern, text):
 
 
 def check(app):
-    swift = sorted(app.rglob("*.swift"))
+    swift = sorted(app.rglob("*.swift")) + sorted((app.parent / "SelectdWidget").rglob("*.swift"))
     catalogs = sorted(app.rglob("*.xcstrings"))
     if not swift or not catalogs:
         raise SystemExit(f"{app}에서 앱 Swift 파일과 문자열 카탈로그를 모두 찾을 수 없습니다.")
     rules = rejected()
     issues = set()
     for path in swift + catalogs:
-        name = path.relative_to(app)
+        name = path.relative_to(app if path.is_relative_to(app) else app.parent)
         text = path.read_text(encoding="utf-8")
         for location, value in labels(path, text):
             compact = re.sub(r"\s+", "", value).rstrip(".!")

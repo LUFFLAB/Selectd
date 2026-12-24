@@ -90,6 +90,35 @@ struct DecisionTests {
         #expect(box.open().trashedIDs.isEmpty)
     }
 
+    @Test("위젯과 함께 쓰는 자리로 기록을 한 번만 옮기고 예전 기록은 지우지 않는다")
+    func movesLog() throws {
+        let old = Sandbox()
+        old.open().keep(["a"])
+        old.open().trash(reviewed(["b"]))
+        let before = try Data(contentsOf: old.url)
+        let box = Sandbox()
+        let moved = DecisionManager(url: box.url, previous: old.url, defaults: box.defaults)
+        #expect(moved.decisions == ["a": .kept, "b": .trashed])
+        #expect(moved.lastChange?.ids == ["b"])
+        moved.undo()
+        #expect(DecisionManager(url: box.url, previous: old.url, defaults: box.defaults).decisions == ["a": .kept])
+        #expect(try Data(contentsOf: old.url) == before)
+    }
+
+    @Test("앱이 켜져 있는 동안 위젯에서 정한 사진을 돌아왔을 때 받아들인다")
+    func widgetTaps() {
+        let box = Sandbox()
+        let app = box.open()
+        app.keep(["a"])
+        #expect(!app.refresh())
+        let widget = box.open()
+        widget.trash(reviewed(["b"]))
+        #expect(app.refresh())
+        #expect(app.decisions == ["a": .kept, "b": .trashed])
+        app.undo()
+        #expect(box.open().decisions == ["a": .kept])
+    }
+
     @Test("예전 기록을 읽지 못하면 알리고 원래 값을 남겨 둔 채 새 결정은 저장한다")
     func brokenMigration() {
         let box = Sandbox()

@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		5E1EC7D0AA00000000000001 /* SelectdWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 5E1EC7D0AA00000000000002 /* SelectdWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		7DE2DC5A2F57EB2B003762AA /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -14,11 +18,33 @@
 			remoteGlobalIDString = 7D40D38D2F30A1BA00931099;
 			remoteInfo = PhotoCleaner;
 		};
+		5E1EC7D0AA00000000000003 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 7D40D3862F30A1BA00931099 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5E1EC7D0AA00000000000004;
+			remoteInfo = SelectdWidget;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		5E1EC7D0AA00000000000005 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				5E1EC7D0AA00000000000001 /* SelectdWidget.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		7D40D38E2F30A1BA00931099 /* PhotoCleaner.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PhotoCleaner.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		7DE2DC562F57EB2B003762AA /* PhotoCleanerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PhotoCleanerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		5E1EC7D0AA00000000000002 /* SelectdWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = SelectdWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -29,6 +55,28 @@
 			);
 			target = 7D40D38D2F30A1BA00931099 /* PhotoCleaner */;
 		};
+		5E1EC7D0AA00000000000006 /* Exceptions for "Selectd" folder in "SelectdWidget" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				App/DayTitle.swift,
+				App/Tally.swift,
+				Core/Models/PhotoDecision.swift,
+				Core/Models/Places.swift,
+				Core/Models/Roll.swift,
+				Core/Services/DecisionLog.swift,
+				Core/Services/DecisionManager.swift,
+				Core/Services/SeenPhotos.swift,
+				Resources/Localizable.xcstrings,
+			);
+			target = 5E1EC7D0AA00000000000004 /* SelectdWidget */;
+		};
+		5E1EC7D0AA00000000000007 /* Exceptions for "SelectdWidget" folder in "SelectdWidget" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 5E1EC7D0AA00000000000004 /* SelectdWidget */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -36,6 +84,7 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				7D40D3A52F30B97B00931099 /* Exceptions for "Selectd" folder in "PhotoCleaner" target */,
+				5E1EC7D0AA00000000000006 /* Exceptions for "Selectd" folder in "SelectdWidget" target */,
 			);
 			path = Selectd;
 			sourceTree = "<group>";
@@ -43,6 +92,14 @@
 		7DE2DC572F57EB2B003762AA /* PhotoCleanerTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = PhotoCleanerTests;
+			sourceTree = "<group>";
+		};
+		5E1EC7D0AA00000000000008 /* SelectdWidget */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				5E1EC7D0AA00000000000007 /* Exceptions for "SelectdWidget" folder in "SelectdWidget" target */,
+			);
+			path = SelectdWidget;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -62,6 +119,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5E1EC7D0AA00000000000009 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -71,6 +135,7 @@
 				7D40D3902F30A1BA00931099 /* Selectd */,
 				7DE2DC572F57EB2B003762AA /* PhotoCleanerTests */,
 				7D40D38F2F30A1BA00931099 /* Products */,
+				5E1EC7D0AA00000000000008 /* SelectdWidget */,
 			);
 			sourceTree = "<group>";
 		};
@@ -79,6 +144,7 @@
 			children = (
 				7D40D38E2F30A1BA00931099 /* PhotoCleaner.app */,
 				7DE2DC562F57EB2B003762AA /* PhotoCleanerTests.xctest */,
+				5E1EC7D0AA00000000000002 /* SelectdWidget.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -93,10 +159,12 @@
 				7D40D38A2F30A1BA00931099 /* Sources */,
 				7D40D38B2F30A1BA00931099 /* Frameworks */,
 				7D40D38C2F30A1BA00931099 /* Resources */,
+				5E1EC7D0AA00000000000005 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				5E1EC7D0AA0000000000000C /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				7D40D3902F30A1BA00931099 /* Selectd */,
@@ -130,6 +198,28 @@
 			productName = PhotoCleanerTests;
 			productReference = 7DE2DC562F57EB2B003762AA /* PhotoCleanerTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		5E1EC7D0AA00000000000004 /* SelectdWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5E1EC7D0AA0000000000000D /* Build configuration list for PBXNativeTarget "SelectdWidget" */;
+			buildPhases = (
+				5E1EC7D0AA0000000000000B /* Sources */,
+				5E1EC7D0AA00000000000009 /* Frameworks */,
+				5E1EC7D0AA0000000000000A /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				5E1EC7D0AA00000000000008 /* SelectdWidget */,
+			);
+			name = SelectdWidget;
+			packageProductDependencies = (
+			);
+			productName = SelectdWidget;
+			productReference = 5E1EC7D0AA00000000000002;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -170,6 +260,7 @@
 			targets = (
 				7D40D38D2F30A1BA00931099 /* PhotoCleaner */,
 				7DE2DC552F57EB2B003762AA /* PhotoCleanerTests */,
+				5E1EC7D0AA00000000000004 /* SelectdWidget */,
 			);
 		};
 /* End PBXProject section */
@@ -183,6 +274,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		7DE2DC542F57EB2B003762AA /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5E1EC7D0AA0000000000000A /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -206,6 +304,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5E1EC7D0AA0000000000000B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -213,6 +318,11 @@
 			isa = PBXTargetDependency;
 			target = 7D40D38D2F30A1BA00931099 /* PhotoCleaner */;
 			targetProxy = 7DE2DC5A2F57EB2B003762AA /* PBXContainerItemProxy */;
+		};
+		5E1EC7D0AA0000000000000C /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5E1EC7D0AA00000000000004 /* SelectdWidget */;
+			targetProxy = 5E1EC7D0AA00000000000003 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -345,6 +455,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Selectd.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 8;
 				DEVELOPMENT_TEAM = 9A96KXU385;
@@ -386,6 +497,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Selectd.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 8;
 				DEVELOPMENT_TEAM = 9A96KXU385;
@@ -474,6 +586,56 @@
 			};
 			name = Release;
 		};
+		5E1EC7D0AA0000000000000E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 8;
+				DEVELOPMENT_TEAM = 9A96KXU385;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 1.2.6;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				CODE_SIGN_ENTITLEMENTS = SelectdWidget.entitlements;
+				INFOPLIST_FILE = SelectdWidget/Info.plist;
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Selectd needs access to your photo library to organize and manage photos.";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.finn.photoCleaner.widget;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		5E1EC7D0AA0000000000000F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 8;
+				DEVELOPMENT_TEAM = 9A96KXU385;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 1.2.6;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				CODE_SIGN_ENTITLEMENTS = SelectdWidget.entitlements;
+				INFOPLIST_FILE = SelectdWidget/Info.plist;
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Selectd needs access to your photo library to organize and manage photos.";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.finn.photoCleaner.widget;
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -500,6 +662,15 @@
 			buildConfigurations = (
 				7DE2DC5C2F57EB2B003762AA /* Debug */,
 				7DE2DC5D2F57EB2B003762AA /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5E1EC7D0AA0000000000000D /* Build configuration list for PBXNativeTarget "SelectdWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5E1EC7D0AA0000000000000E /* Debug */,
+				5E1EC7D0AA0000000000000F /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -300,17 +300,6 @@ func monthsTitle(_ dates: ClosedRange<Date>) -> String {
     return (dates.lowerBound..<dates.upperBound).formatted(Date.IntervalFormatStyle().year().month(.abbreviated))
 }
 
-/// 올해가 아니면 요일 대신 연도를 보여 준다.
-func dayTitle(_ day: Date) -> String {
-    Calendar.current.isDate(day, equalTo: .now, toGranularity: .year)
-        ? day.formatted(.dateTime.month(.wide).day().weekday(.abbreviated))
-        : day.formatted(.dateTime.year().month(.abbreviated).day())
-}
-
-func yearsAgo(_ years: Int) -> String {
-    String(format: String(localized: "feed.yearsAgo"), years)
-}
-
 struct ShareItems: Identifiable {
     let id = UUID()
     let files: [URL]

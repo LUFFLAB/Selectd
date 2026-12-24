@@ -4,6 +4,7 @@ import Foundation
 @MainActor
 final class DecisionManager {
     static let legacyKey = "photo_decisions"
+    nonisolated static let group = "group.com.finn.photoCleaner"
     private(set) var state = DecisionState()
     private(set) var revision = 0
     private var trashed: Set<String> = []
@@ -12,14 +13,31 @@ final class DecisionManager {
 
     @ObservationIgnored private let log: DecisionLog
     @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let previous: URL?
     @ObservationIgnored private var writable = false
+    /// 마지막으로 읽거나 쓴 기록의 크기. 위젯이 덧붙였는지 알아본다.
+    @ObservationIgnored private var size: Int?
 
     var decisions: [String: PhotoDecision] { state.decisions }
     var lastChange: DecisionChange? { state.history.last }
 
-    init(url: URL = .applicationSupportDirectory.appending(path: "decisions.log"),
-         defaults: UserDefaults = .standard) {
+    /// 앱과 위젯이 함께 쓰는 기록
+    private static let shared = (FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) ?? .applicationSupportDirectory)
+        .appending(path: "decisions.log")
+
+    convenience init() {
+        self.init(url: Self.shared, previous: .applicationSupportDirectory.appending(path: "decisions.log"))
+    }
+
+    /// 앱이 예전 기록을 옮기기 전에 위젯이 빈 기록을 만들면 앞선 결정을 잃는다.
+    static func widget() -> DecisionManager? {
+        FileManager.default.fileExists(atPath: shared.path) ? DecisionManager() : nil
+    }
+
+    /// previous는 위젯이 없던 버전이 기록을 두던 곳이다.
+    init(url: URL, previous: URL? = nil, defaults: UserDefaults = .standard) {
         log = DecisionLog(url: url)
+        self.previous = previous
         self.defaults = defaults
         open()
     }
@@ -56,6 +74,17 @@ final class DecisionManager {
         _ = commit(.forget(ids))
     }
 
+    /// 위젯에서 정한 것이 있으면 다시 읽는다.
+    func refresh() -> Bool {
+        guard measured != size else { return false }
+        open()
+        return true
+    }
+
+    private var measured: Int? {
+        (try? FileManager.default.attributesOfItem(atPath: log.url.path))?[.size] as? Int
+    }
+
     /// 앞선 결정을 읽지 못했거나 쓰다가 실패했다면 다시 읽은 뒤에만 새 결정을 받는다.
     private func ready() -> Bool {
         if !writable { open() }
@@ -65,6 +94,10 @@ final class DecisionManager {
     private func open() {
         do {
             var loaded = DecisionState()
+            if let previous, previous != log.url, !FileManager.default.fileExists(atPath: log.url.path), FileManager.default.fileExists(atPath: previous.path) {
+                try FileManager.default.createDirectory(at: log.url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Data(contentsOf: previous).write(to: log.url, options: .atomic)
+            }
             if FileManager.default.fileExists(atPath: log.url.path) {
                 let (entries, complete) = try log.read()
                 for entry in entries { loaded.apply(entry) }
@@ -83,6 +116,7 @@ final class DecisionManager {
             }
             state = loaded
             writable = true
+            size = measured
         } catch {
             failure = error.localizedDescription
         }
@@ -112,6 +146,7 @@ final class DecisionManager {
             failure = error.localizedDescription
             return false
         }
+        size = measured
         let touched: [String]
         switch entry {
         case .set(let marks): touched = marks.map(\.id)

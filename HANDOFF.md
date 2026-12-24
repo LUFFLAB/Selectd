@@ -43,6 +43,8 @@
 
 움직임의 수치는 [SwipeMotion](Selectd/Selectd/Features/Feed/SwipeMotion.swift)과 [FeedStage](Selectd/Selectd/Features/Feed/FeedStage.swift)의 `send`, `settle`, `enter`, `SwipeWash`에 있다.
 
+홈 화면의 큰 위젯에서도 한 장씩 정리한다. 지난해 오늘, 없으면 최근 날짜의 사진이 나오고 왼쪽 휴지통은 버리기, 오른쪽 체크는 남기기, 가운데는 되돌리기다. 위젯은 밀 수 없어 버튼만 있다. 넘어가는 움직임은 시뮬레이터에서 보이지 않아 실기기에서 확인해야 한다.
+
 출시된 버전과 달라진 점이 있다. 결정을 미루던 위쪽 밀기와 마지막 작업을 취소하던 아래쪽 밀기는 없앴다. 영상 가운데를 탭하면 재생을 멈추는 대신 다음으로 간다. 비슷한 사진 맞대결, 미루기, 앨범 둘러보기와 앨범 삭제는 없앴다. 예전에 미뤄 둔 사진은 아직 정하지 않은 사진으로 다시 나온다.
 
 ## 어디를 고칠지
@@ -54,10 +56,12 @@
 | 비슷한 사진 | [PhotoSurvey](Selectd/Selectd/Core/Services/PhotoSurvey.swift)가 기기 안에서 Vision으로 장면을 견준다. 10분 안에 찍은 앞뒤 12장과 견주고, 묶음 안의 어느 한 장과 닮으면 함께 묶는다. 시뮬레이터는 이 계산을 하지 못해 비슷한 사진이 나오지 않는다. |
 | 여행과 장소 | [Places](Selectd/Selectd/Core/Models/Places.swift)가 해마다 생활권을 찾고 60km 밖에서 찍은 사진을 여행으로 묶는다. [PlaceNames](Selectd/Selectd/Core/Services/PlaceNames.swift)는 묶음 가운데 좌표를 100m쯤으로 뭉개 Apple 지도에 이름을 묻는다. |
 | 정리 화면 | [FeedModel](Selectd/Selectd/Features/Feed/FeedModel.swift)이 보는 날과 사진을 정한다. 다음 자리는 `destination(after:)`에서만 계산한다. [FeedStage](Selectd/Selectd/Features/Feed/FeedStage.swift)는 손짓과 카드의 움직임, [FeedView](Selectd/Selectd/Features/Feed/FeedView.swift)는 위아래 버튼이다. |
+| 위젯 | [SortWidget](Selectd/SelectdWidget/SortWidget.swift). App Group `group.com.finn.photoCleaner`와 위젯 ID `com.finn.photoCleaner.widget`의 배포용 프로파일이 있어야 스토어에 올릴 수 있다. |
+| 설정 | [SettingsView](Selectd/Selectd/Features/Settings/SettingsView.swift), 화면 모드 미리보기는 [AppearancePicker](Selectd/Selectd/Features/Settings/AppearancePicker.swift) |
 | 체크와 햅틱 | [CheckBadge](Selectd/Selectd/App/CheckBadge.swift), [Haptic](Selectd/Selectd/App/Haptic.swift) |
 | 본 사진과 숫자 | 앱 휴지통에는 [SeenPhotos](Selectd/Selectd/Core/Services/SeenPhotos.swift)가 내준 사진만 담긴다. 수와 단위는 [Tally](Selectd/Selectd/App/Tally.swift)가 붙인다. |
 | 하루와 이어 찍은 사진 | [Roll](Selectd/Selectd/Core/Models/Roll.swift). 촬영 시각만 쓴다. |
-| 결정 저장 | [DecisionLog](Selectd/Selectd/Core/Services/DecisionLog.swift)가 조작마다 한 줄씩 덧붙이고 [DecisionManager](Selectd/Selectd/Core/Services/DecisionManager.swift)가 읽는다. 예전 UserDefaults의 `photo_decisions`는 처음 한 번 옮기고 지우지 않는다. |
+| 결정 저장 | [DecisionLog](Selectd/Selectd/Core/Services/DecisionLog.swift)가 조작마다 한 줄씩 덧붙이고 [DecisionManager](Selectd/Selectd/Core/Services/DecisionManager.swift)가 읽는다. 위젯과 함께 쓰려고 App Group에 두고, 앱 폴더에 있던 기록은 처음 한 번 옮기고 지우지 않는다. 예전 UserDefaults의 `photo_decisions`는 처음 한 번 옮기고 지우지 않는다. |
 | 사진과 영상 읽기 | [PhotoLibraryService](Selectd/Selectd/Core/Services/PhotoLibraryService.swift), [ShotImage](Selectd/Selectd/Features/Feed/ShotImage.swift), [ClipPlayback](Selectd/Selectd/Features/Clips/ClipPlayback.swift). iCloud에만 있는 사진은 한 장에 0.4초쯤 걸려 앞으로 볼 30장을 가까운 순서대로 세 장씩 받아 둔다. |
 | 격자와 달력 | [RollGridView](Selectd/Selectd/Features/Grid/RollGridView.swift), [CalendarView](Selectd/Selectd/Features/Calendar/CalendarView.swift) |
 | 원본 삭제 | [TrashView](Selectd/Selectd/Features/Trash/TrashView.swift)에서 체크한 사진만 지운다. 되살리는 버튼은 없다. 지운 사진은 iOS의 최근 삭제된 항목에 30일 동안 남는다. [TrashManager](Selectd/Selectd/Core/Services/TrashManager.swift)가 iOS 확인창을 거쳐 삭제를 요청한다. |
