@@ -16,27 +16,14 @@ struct FeedView: View {
     @Environment(ReviewRequestManager.self) private var reviews
     @Environment(PlaceNames.self) private var names
     @State private var comeback: FeedStage.Comeback?
-    @State private var adding: AlbumTarget?
-    @State private var sharing: ShareItems?
-    @State private var preparing = false
-    @State private var error: String?
-    @State private var added: AlbumAddition?
-
-    struct AlbumTarget: Identifiable {
-        let id = UUID()
-        let assets: [PHAsset]
-    }
 
     var body: some View {
         VStack(spacing: 0) {
             header
-            FeedStage(model: model, active: active && adding == nil && sharing == nil, comeback: comeback, onPinch: { openGrid(nil) })
+            FeedStage(model: model, active: active, comeback: comeback, onPinch: { openGrid(nil) })
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { onStage($0) }
                 .overlay(alignment: .bottom) {
-                    VStack(spacing: 0) {
-                        burstButton.animation(.snappy(duration: 0.28), value: model.burst == nil)
-                        albumReceipt
-                    }
+                    burstButton.animation(.snappy(duration: 0.28), value: model.burst == nil)
                 }
                 .zIndex(1)
             footer
@@ -48,15 +35,6 @@ struct FeedView: View {
         }
         .onChange(of: active) { _, on in if on { fetchAhead() } }
         .onChange(of: model.shotID) { _, _ in reviews.recordSwipe() }
-        .sheet(item: $adding) { target in
-            AlbumPickerSheet(assets: target.assets) { addition in
-                Haptic.check.play()
-                withAnimation(.snappy) { added = addition }
-            }
-            .presentationBackground(Color.canvas)
-        }
-        .sheet(item: $sharing) { ActivitySheet(items: $0.files).presentationDetents([.medium, .large]) }
-        .photoError($error)
     }
 
     /// 바로 다음 몇 장은 이미 읽는 중이므로 그 뒤부터 받아 둔다.
@@ -78,11 +56,7 @@ struct FeedView: View {
                     .animation(.snappy(duration: 0.2), value: model.remaining)
             }
             .accessibilityElement(children: .combine)
-            HStack(spacing: 8) {
-                round("moments.grid", "square.grid.3x3") { openGrid(nil) }
-                Spacer(minLength: 0)
-                menu
-            }
+            gridButton.frame(maxWidth: .infinity, alignment: .leading)
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 12)
@@ -93,84 +67,15 @@ struct FeedView: View {
         [model.yearsAgo.map(yearsAgo), model.roll.map { Tally(model.remaining, of: $0.shots).left }].compactMap { $0 }.joined(separator: " · ")
     }
 
-    private func round(_ title: LocalizedStringKey, _ symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.body.weight(.semibold))
+    private var gridButton: some View {
+        Button { openGrid(nil) } label: {
+            Image(systemName: "square.grid.3x3").font(.body.weight(.semibold))
                 .frame(width: 44, height: 44)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .glassEffect(.regular.interactive(), in: Circle())
-        .accessibilityLabel(title)
-    }
-
-    private var menu: some View {
-        let targets = subjects
-        let favorite = targets.count == 1 && photos.assets[targets[0]]?.isFavorite == true
-        return Menu {
-            if targets.count == 1 {
-                Button(favorite ? "feed.unfavorite" : "home.action.favorite", systemImage: favorite ? "heart.slash" : "heart") {
-                    let id = targets[0]
-                    Task {
-                        do { try await photos.setFavorite(!favorite, for: id) } catch { self.error = error.localizedDescription }
-                    }
-                }
-            }
-            Button("library.add", systemImage: "rectangle.stack.badge.plus") {
-                adding = AlbumTarget(assets: targets.compactMap { photos.assets[$0] })
-            }
-            Button("feed.share", systemImage: "square.and.arrow.up") {
-                preparing = true
-                Task {
-                    do { sharing = ShareItems(files: try await photos.originals(targets)) } catch { self.error = error.localizedDescription }
-                    preparing = false
-                }
-            }
-        } label: {
-            Group {
-                if preparing {
-                    ProgressView()
-                } else {
-                    Image(systemName: "ellipsis").font(.body.weight(.semibold))
-                }
-            }
-            .frame(width: 44, height: 44)
-            .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: Circle())
-        .disabled(targets.isEmpty || preparing)
-        .accessibilityLabel("common.more")
-    }
-
-    private var subjects: [String] { model.current.map { [$0.id] } ?? [] }
-
-    @ViewBuilder
-    private var albumReceipt: some View {
-        if let addition = added {
-            HStack(spacing: 14) {
-                Text(String(format: String(localized: "library.added"), addition.albumCount))
-                    .font(.subheadline.weight(.medium))
-                Button("home.action.undo") {
-                    withAnimation(.snappy) { added = nil }
-                    Task {
-                        do { try await photos.undo(addition) } catch { self.error = error.localizedDescription }
-                    }
-                }
-                .font(.subheadline.weight(.bold))
-                .buttonStyle(.plain)
-            }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 18)
-            .frame(height: 46)
-            .glassEffect(.regular.interactive(), in: Capsule())
-            .padding(.bottom, 10)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
-            .task(id: addition) {
-                try? await Task.sleep(for: .seconds(4))
-                if !Task.isCancelled { withAnimation(.snappy) { added = nil } }
-            }
-        }
+        .accessibilityLabel("moments.grid")
     }
 
     // MARK: - 아래
@@ -298,21 +203,6 @@ func monthsTitle(_ dates: ClosedRange<Date>) -> String {
     let style = Date.FormatStyle.dateTime.year().month(.abbreviated)
     guard !Calendar.current.isDate(dates.lowerBound, equalTo: dates.upperBound, toGranularity: .month) else { return dates.lowerBound.formatted(style) }
     return (dates.lowerBound..<dates.upperBound).formatted(Date.IntervalFormatStyle().year().month(.abbreviated))
-}
-
-struct ShareItems: Identifiable {
-    let id = UUID()
-    let files: [URL]
-}
-
-struct ActivitySheet: UIViewControllerRepresentable {
-    let items: [Any]
-
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: items, applicationActivities: nil)
-    }
-
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
 extension View {

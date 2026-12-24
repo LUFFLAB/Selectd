@@ -211,39 +211,4 @@ final class PhotoLibraryService: NSObject, PHPhotoLibraryChangeObserver {
             fetching[id] = (turn, request)
         }
     }
-
-    // MARK: - 사진 보관함 바꾸기
-
-    func setFavorite(_ favorite: Bool, for id: String) async throws {
-        let result = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil)
-        guard let current = result.firstObject else { throw CocoaError(.fileNoSuchFile) }
-        guard current.isFavorite != favorite else { return }
-        guard current.canPerform(.properties) else { throw CocoaError(.fileWriteNoPermission) }
-        try await PHPhotoLibrary.shared().performChanges {
-            PHAssetChangeRequest(for: current).isFavorite = favorite
-        }
-    }
-
-    /// 공유할 원본 파일. 하나라도 받지 못하면 일부만 보내지 않고 알린다.
-    func originals(_ ids: [String]) async throws -> [URL] {
-        let folder = URL.temporaryDirectory.appending(path: "share")
-        try? FileManager.default.removeItem(at: folder)
-        let options = PHAssetResourceRequestOptions()
-        options.isNetworkAccessAllowed = true
-        var files: [URL] = []
-        for (index, id) in ids.enumerated() {
-            guard let asset = assets[id] else { throw CocoaError(.fileNoSuchFile) }
-            let resources = PHAssetResource.assetResources(for: asset)
-            let kinds: [PHAssetResourceType] = asset.mediaType == .video ? [.fullSizeVideo, .video] : [.fullSizePhoto, .photo]
-            guard let resource = kinds.compactMap({ kind in resources.first { $0.type == kind } }).first else {
-                throw CocoaError(.fileNoSuchFile)
-            }
-            let place = folder.appending(path: "\(index)")
-            try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
-            let file = place.appending(path: resource.originalFilename)
-            try await PHAssetResourceManager.default().writeData(for: resource, toFile: file, options: options)
-            files.append(file)
-        }
-        return files
-    }
 }

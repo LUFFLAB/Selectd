@@ -42,7 +42,6 @@
 | 쓰지 않는 화면과 타입을 남기지 않는다. | [문구 검사](scripts/check_ui_copy.py)의 `unused` |
 | 문서는 지금 있는 파일, 함수, 테스트만 가리키고 커밋 상태와 테스트 수를 적지 않는다. | [문서 검사](scripts/check_docs.py) |
 | 고른 사진에는 체크만 붙이고 손으로 그린 표시를 덧그리지 않는다. | [CheckBadge](Selectd/Selectd/App/CheckBadge.swift) 하나를 격자와 휴지통이 함께 쓴다. 거절 목록의 `selectd-hand-drawn-marks`가 예전 표시를 찾는다. |
-| 앨범에 추가한 일을 취소해도 원래 들어 있던 사진은 앨범에 남는다. | [AlbumAdditionTests](Selectd/PhotoCleanerTests/AlbumAdditionTests.swift) |
 | 권한이 없어 생략된 테스트를 구분한다. | [검사 명령](scripts/check.py)의 `require_full_run`이 xcresult의 통과·실패·생략 수를 확인한다. |
 
 새 회귀를 확인했다면 이전 동작으로 실패하는 검사를 먼저 확인하고, 같은 상태를 따로 관리하는 경로가 있는지 살핀다. 실제로 검사하는 범위만 표에 적는다.
