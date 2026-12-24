@@ -18,6 +18,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check release settings
+        run: python3 scripts/check_release.py
+
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: '3.3'
