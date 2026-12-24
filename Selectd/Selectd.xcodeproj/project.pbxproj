@@ -606,6 +606,7 @@
 				INFOPLIST_FILE = SelectdWidget/Info.plist;
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Selectd needs access to your photo library to organize and manage photos.";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				MARKETING_VERSION = 1.2.6;
 				PRODUCT_BUNDLE_IDENTIFIER = com.finn.photoCleaner.widget;
 				SKIP_INSTALL = YES;
 			};
@@ -630,6 +631,7 @@
 				INFOPLIST_FILE = SelectdWidget/Info.plist;
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Selectd needs access to your photo library to organize and manage photos.";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				MARKETING_VERSION = 1.2.6;
 				PRODUCT_BUNDLE_IDENTIFIER = com.finn.photoCleaner.widget;
 				SKIP_INSTALL = YES;
 			};

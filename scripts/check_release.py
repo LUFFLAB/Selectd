@@ -32,14 +32,19 @@ def problems(folder):
     for scheme in re.findall(r'\bscheme:\s*"([^"]+)"', fastfile):
         if scheme not in schemes:
             yield f"Fastfile의 스킴 {scheme}이 프로젝트에 없습니다. {', '.join(sorted(schemes))} 가운데 고르세요."
+    # fastlane은 Info.plist의 버전만 올리고, 빌드에는 MARKETING_VERSION이 들어간다.
+    if "MARKETING_VERSION=" not in fastfile:
+        yield "Fastfile이 올린 버전을 빌드에 넘기지 않습니다. gym의 xcargs에 MARKETING_VERSION을 넣으세요."
     versions, builds = {}, {}
     for name, settings in shipped(folder):
         info = plistlib.loads((folder / settings["INFOPLIST_FILE"]).read_bytes())
         for found, key, setting in ((versions, "CFBundleShortVersionString", "MARKETING_VERSION"),
                                     (builds, "CFBundleVersion", "CURRENT_PROJECT_VERSION")):
-            for place, value in ((settings["INFOPLIST_FILE"], info.get(key)), (f"{name}의 {setting}", settings.get(setting))):
+            for place, value in ((f"{settings['INFOPLIST_FILE']}의 {key}", info.get(key)), (f"{name}의 {setting}", settings.get(setting))):
                 if value:
                     found[place] = value
+                else:
+                    yield f"{place}에 값이 없습니다. 빌드한 {name}에서 버전이 빠지거나 fastlane이 올리지 못합니다."
         bundle = settings["PRODUCT_BUNDLE_IDENTIFIER"]
         if f'"{bundle}"' not in signing:
             yield (f"{name}의 프로파일을 받는 설정이 없습니다. 애플 개발자 계정에 {bundle}의 배포용 프로파일을 만들고 "
@@ -47,7 +52,7 @@ def problems(folder):
     for title, found in (("버전", versions), ("빌드 번호", builds)):
         if len(set(found.values())) > 1:
             places = ", ".join(f"{place} {value}" for place, value in found.items())
-            yield f"{title}이 서로 다릅니다. Info.plist의 값으로 맞추세요. {places}"
+            yield f"{title}이 서로 다릅니다. 빌드에는 프로젝트 설정의 값이 들어갑니다. 모두 같게 맞추세요. {places}"
 
 
 def check(folder):

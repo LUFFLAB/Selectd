@@ -88,6 +88,6 @@
 
 `python3 scripts/check_release.py`가 스킴, 앱과 위젯의 버전, 위젯 프로파일 설정을 대조한다. [배포 워크플로](.github/workflows/deploy.yml)도 업로드 전에 같은 명령을 실행하고, 하나라도 다르면 멈춘다. 이 명령은 아무것도 올리지 않는다.
 
-- 앱과 위젯의 버전은 각자의 Info.plist에 적힌 값으로 나간다. fastlane이 둘을 함께 올린다.
+- 스토어에 나가는 버전은 프로젝트 설정의 `MARKETING_VERSION`이다. fastlane은 Info.plist의 값을 읽고 올리므로 [Fastfile](Selectd/fastlane/Fastfile)이 올린 버전을 빌드에 넘겨야 한다. 앱과 위젯의 값은 모두 같아야 한다.
 - 프로파일이 실제로 있는지는 애플 개발자 계정에서만 알 수 있다. 서명, 업로드, 심사 제출은 확인하지 못했다.
 - 배포 워크플로는 버전을 올리고 App Store 심사 제출과 자동 출시까지 요청한다.
