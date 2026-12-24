@@ -63,6 +63,7 @@
 				Core/Models/PhotoDecision.swift,
 				Core/Models/Places.swift,
 				Core/Models/Roll.swift,
+				Core/Services/Deck.swift,
 				Core/Services/DecisionLog.swift,
 				Core/Services/DecisionManager.swift,
 				Core/Services/SeenPhotos.swift,

@@ -1,9 +1,11 @@
+import ImageIO
 import Photos
 import SwiftUI
 import Testing
 @testable import PhotoCleaner
 
-@Suite("사진 보관함 읽기")
+/// 사진을 더하는 검사가 있어 차례대로 돌린다.
+@Suite("사진 보관함 읽기", .serialized)
 @MainActor
 struct LibraryTests {
     private nonisolated static var hasAccess: Bool {
@@ -97,6 +99,55 @@ struct LibraryTests {
         host.rootView = view(true, false)
         for _ in 0..<40 where photos.seen.photo(id) == nil { try await Task.sleep(for: .milliseconds(50)) }
         #expect(photos.seen.photo(id) != nil)
+    }
+
+    private func add(_ date: Date, isScreenshot: Bool) async throws -> PHAsset {
+        let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).png")
+        let picture = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 80)).image { $0.fill(CGRect(x: 0, y: 0, width: 40, height: 80)) }
+        let file = try #require(CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil))
+        let exif = isScreenshot ? [kCGImagePropertyExifUserComment: "Screenshot"] : [:]
+        CGImageDestinationAddImage(file, try #require(picture.cgImage), [kCGImagePropertyExifDictionary: exif] as CFDictionary)
+        #expect(CGImageDestinationFinalize(file))
+        nonisolated(unsafe) var id: String?
+        try await PHPhotoLibrary.shared().performChanges {
+            let request = PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: url)
+            request?.creationDate = date
+            id = request?.placeholderForCreatedAsset?.localIdentifier
+        }
+        let added = try #require(id)
+        return try #require(PHAsset.fetchAssets(withLocalIdentifiers: [added], options: nil).firstObject)
+    }
+
+    @Test("위젯은 지난해 오늘의 일반 사진을 띄우고 스크린샷과 이미 정한 사진은 띄우지 않는다", .enabled(if: hasAccess))
+    func widgetDeck() async throws {
+        let box = Sandbox()
+        let decisions = box.open()
+        let calendar = Calendar.current
+        let today = try #require(calendar.date(from: DateComponents(year: 2024, month: 5, day: 5, hour: 12)))
+        let past = try #require(calendar.date(byAdding: .year, value: -1, to: today))
+        let photo = try await add(past, isScreenshot: false)
+        let screenshot = try await add(past, isScreenshot: true)
+        try #require(screenshot.mediaSubtypes.contains(.photoScreenshot))
+        let deck = try #require(Deck.next(decisions, today: today))
+        #expect(calendar.isDate(deck.day, inSameDayAs: past))
+        #expect(deck.photos.contains(photo))
+        #expect(!deck.photos.contains(screenshot))
+        decisions.keep(deck.photos.map(\.localIdentifier))
+        let next = try #require(Deck.next(decisions, today: today))
+        #expect(!calendar.isDate(next.day, inSameDayAs: past))
+    }
+
+    /// iPhone SE와 17 Pro의 세 크기. iOS가 받는 넓이는 SE의 작은 위젯이 거부될 때 기록에 남은 값(146pt에 642×584)으로 셈했다.
+    @Test("위젯에 그릴 사진은 어느 크기에서나 iOS가 받는 넓이를 넘지 않고 흐리지도 않다", .enabled(if: hasAccess),
+          arguments: [CGSize(width: 146, height: 146), CGSize(width: 319, height: 146), CGSize(width: 319, height: 322),
+                      CGSize(width: 170, height: 170), CGSize(width: 364, height: 170), CGSize(width: 364, height: 382)])
+    func widgetPicture(size: CGSize) async throws {
+        let photos = PhotoLibraryService()
+        await photos.load()
+        let asset = try #require(photos.assets.values.first { $0.mediaType == .image && min($0.pixelWidth, $0.pixelHeight) >= 1000 })
+        let image = try #require(await WidgetPicture.fetch(asset, for: size)?.image.cgImage)
+        #expect(Double(image.width * image.height) <= size.width * size.height * 17.6)
+        #expect(Double(max(image.width, image.height)) >= min(size.width, size.height) * 2)
     }
 
     @Test("확인한 사진 가운데 하나라도 없으면 아무것도 지우지 않는다", .enabled(if: hasAccess))

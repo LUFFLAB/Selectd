@@ -29,8 +29,8 @@ OWNERS = [
      "수와 단위는 Tally의 total, left, selected로 만드세요."),
     (r"\bdeleteAssets\b", ["Core/Services/TrashManager.swift"],
      "원본은 TrashManager.deleteFromLibrary로만 지우세요. 하나라도 없으면 멈추는 확인이 거기 있습니다."),
-    (r"\.requestImage\w*", ["Core/Services/PhotoLibraryService.swift", "Core/Services/PhotoSurvey.swift", WIDGET],
-     "사진은 ShotImage나 PhotoLibraryService.images로 받으세요. 멈춤과 다시 받기가 거기 있습니다."),
+    (r"\.requestImage\w*", ["Core/Services/PhotoLibraryService.swift", "Core/Services/PhotoSurvey.swift", "Core/Services/Deck.swift"],
+     "사진은 ShotImage나 PhotoLibraryService.images로 받으세요. 멈춤과 다시 받기가 거기 있습니다. 위젯은 WidgetPicture.fetch로 받으세요."),
     (r"\bseen\.show\b", ["Features/Feed/ShotImage.swift", "Features/Clips/ClipPlayerView.swift", WIDGET],
      "사진을 본 것으로 치는 일은 실제로 그린 ShotImage와 ClipStage, 위젯만 합니다."),
 ]
