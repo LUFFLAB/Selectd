@@ -1,98 +1,87 @@
-//
-//  SettingsView.swift
-//  Selectd
-//
-//  Created by bishoe01 on 2/14/26.
-//
-
+import Photos
 import SwiftUI
 
 struct SettingsView: View {
-    @State private var viewModel = SettingsViewModel()
-    @AppStorage("appearance") private var appearance = AppAppearance.system
-    @AppStorage("haptic_enabled") private var hapticEnabled: Bool = true
+    @Environment(PermissionManager.self) private var permission
+    @Environment(\.openURL) private var openURL
+    @AppStorage("haptic_enabled") private var hapticEnabled = true
+    @State private var showsEmail = false
+
+    private static let email = "a6gongi@naver.com"
 
     var body: some View {
         NavigationStack {
-            settingsList(viewModel: viewModel)
-                .navigationTitle("tab.settings")
-                .navigationBarTitleDisplayMode(.inline)
-        }
-        .preferredColorScheme(appearance.scheme)
-    }
-
-    // MARK: - Settings List
-
-    @ViewBuilder
-    private func settingsList(viewModel: SettingsViewModel) -> some View {
-        List {
-            generalSection()
-            appInfoSection(viewModel: viewModel)
-            feedbackSection(viewModel: viewModel)
-        }
-        .scrollContentBackground(.hidden)
-        .background(Color.canvas)
-    }
-
-    // 일반 설정
-
-    @ViewBuilder
-    private func generalSection() -> some View {
-        Section {
-            Picker(selection: $appearance) {
-                Text("appearance.system").tag(AppAppearance.system)
-                Text("appearance.light").tag(AppAppearance.light)
-                Text("appearance.dark").tag(AppAppearance.dark)
-            } label: {
-                Label("appearance.title", systemImage: "circle.lefthalf.filled")
+            List {
+                Group {
+                    Section {
+                        AppearancePicker()
+                        Toggle("settings.hapticFeedback", isOn: $hapticEnabled).tint(.green)
+                        if permission.photoStatus == .limited { photoAccess }
+                    }
+                    Section {
+                        link("settings.rateApp", "https://apps.apple.com/app/id6759592708?action=write-review")
+                        Button {
+                            openURL(URL(string: "mailto:\(Self.email)")!) { showsEmail = !$0 }
+                        } label: {
+                            row("settings.contact")
+                        }
+                    }
+                    Section {
+                        link("settings.privacyPolicy", "https://festive-manatee-1eb.notion.site/PhotoCleaner-31175887d6fa801bb2c9c61892c6d886?pvs=73")
+                        link("settings.terms", "https://festive-manatee-1eb.notion.site/PhotoCleaner-31175887d6fa8087b17fefd3035461d6")
+                    } footer: {
+                        version
+                    }
+                }
+                .listRowBackground(Color.primary.opacity(0.06))
             }
-            Toggle(isOn: $hapticEnabled) {
-                Label("settings.hapticFeedback", systemImage: "hand.tap")
+            .listSectionSpacing(20)
+            .contentMargins(.top, 8, for: .scrollContent)
+            .scrollContentBackground(.hidden)
+            .background(Color.canvas)
+            .navigationTitle("tab.settings")
+            .navigationBarTitleDisplayMode(.inline)
+            // 메일 앱이 없으면 주소라도 가져갈 수 있게 한다.
+            .alert(Self.email, isPresented: $showsEmail) {
+                Button("settings.copyEmail") { UIPasteboard.general.string = Self.email }
+                Button("common.cancel", role: .cancel) {}
             }
-        } header: {
-            Text("settings.general")
         }
     }
 
-    // 앱 정보
-
-    @ViewBuilder
-    private func appInfoSection(viewModel: SettingsViewModel) -> some View {
-        Section {
-            HStack {
-                Text(verbatim: "Selectd").font(.headline).accessibilityLabel("settings.appVersion")
-                Spacer()
-                Text(viewModel.appVersion)
-                    .foregroundStyle(.secondary)
+    /// 앱 안에서는 사진을 더 고를 수만 있고, 전체 접근으로 바꾸는 곳은 iOS 설정뿐이다.
+    private var photoAccess: some View {
+        Link(destination: URL(string: UIApplication.openSettingsURLString)!) {
+            LabeledContent("settings.photos") {
+                HStack {
+                    Text("settings.photos.limited")
+                    arrow
+                }
             }
-
-            Link(destination: URL(string: "https://festive-manatee-1eb.notion.site/PhotoCleaner-31175887d6fa801bb2c9c61892c6d886?pvs=73")!) {
-                Label("settings.privacyPolicy", systemImage: "hand.raised")
-            }
-
-            Link(destination: URL(string: "https://festive-manatee-1eb.notion.site/PhotoCleaner-31175887d6fa8087b17fefd3035461d6")!) {
-                Label("settings.terms", systemImage: "doc.text")
-            }
-        } header: {
-            Text("settings.appInfo")
         }
     }
 
-    // 피드백 섹션
-    @ViewBuilder
-    private func feedbackSection(viewModel: SettingsViewModel) -> some View {
-        Section {
-            Button {
-                viewModel.requestReview()
-            } label: {
-                Label("settings.rateApp", systemImage: "star.fill")
-            }
+    private var version: some View {
+        let number = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+        return Text(verbatim: "Selectd \(number)")
+            .accessibilityLabel(String(localized: "settings.appVersion") + " " + number)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 12)
+    }
 
-            Link(destination: URL(string: "mailto:a6gongi@naver.com")!) {
-                Label("settings.contact", systemImage: "envelope")
-            }
-        } header: {
-            Text("settings.feedback")
+    private func link(_ title: LocalizedStringKey, _ url: String) -> some View {
+        Link(destination: URL(string: url)!) { row(title) }
+    }
+
+    private func row(_ title: LocalizedStringKey) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            arrow
         }
+    }
+
+    private var arrow: some View {
+        Image(systemName: "arrow.up.right").font(.footnote.weight(.semibold)).foregroundStyle(.secondary).accessibilityHidden(true)
     }
 }
