@@ -45,7 +45,7 @@ struct CalendarView: View {
         .onChange(of: model.index.days) { _, _ in months = Self.months(model.index) }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let next = model.upNext {
-                NextBar(roll: next.roll, shot: next.shot, left: model.remaining(in: next.roll)) { open(next.roll.id, next.shot.id, $0) }
+                NextBar(roll: next.roll, shot: next.shot, left: next.roll.shots.filter(model.isPending)) { open(next.roll.id, next.shot.id, $0) }
             }
         }
         .background(Color.canvas)
@@ -82,7 +82,7 @@ struct CalendarView: View {
 private struct NextBar: View {
     let roll: Roll
     let shot: Shot
-    let left: Int
+    let left: [Shot]
     let open: (CGRect) -> Void
     @Environment(PhotoLibraryService.self) private var photos
     @Environment(PlaceNames.self) private var names
@@ -97,7 +97,12 @@ private struct NextBar: View {
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(rollTitle(roll, in: photos.index, names: names)).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    Text(Tally(left, of: roll.shots).left).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    HStack(spacing: 7) {
+                        if let area = spot.flatMap(names.area) { Text(area).lineLimit(1) }
+                        ShotCounts(left)
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
@@ -112,7 +117,10 @@ private struct NextBar: View {
         .padding(.horizontal, 14)
         .padding(.bottom, 8)
         .accessibilityElement(children: .combine)
+        .task(id: roll.id) { if let spot { await names.find([spot]) } }
     }
+
+    private var spot: Spot? { HomePicks.spot(of: roll) }
 }
 
 private struct MonthView: View {

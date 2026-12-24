@@ -60,6 +60,9 @@ struct HomeView: View {
         .task(id: photos.loads) {
             await names.find((model.index.trips + model.index.places).map(\.spot))
         }
+        .task(id: picks.dayIDs) {
+            await names.find(picks.dayIDs.compactMap { model.index.rolls[$0] }.compactMap(HomePicks.spot))
+        }
     }
 
     private func gather() {
@@ -108,7 +111,7 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(pick.kicker).font(.caption.weight(.semibold)).opacity(0.85)
                 Text(pick.title).font(.title3.weight(.bold)).lineLimit(1)
-                Text(pick.detail).font(.caption.monospacedDigit()).opacity(0.85)
+                details(pick).font(.caption).opacity(0.85)
             }
             .foregroundStyle(.white)
             .padding(14)
@@ -127,7 +130,7 @@ struct HomeView: View {
                         ShotImage(id: pick.covers[0].id, size: .strip, fill: true).frame(width: 54, height: 54).clipped().modifier(land)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(pick.title).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.85)
-                            Text(pick.detail).font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.85)
+                            details(pick).font(.caption).foregroundStyle(.secondary).minimumScaleFactor(0.85)
                         }
                         Spacer(minLength: 4)
                     }
@@ -194,7 +197,7 @@ struct HomeView: View {
                 .overlay {
                     VStack(spacing: 0) {
                         Text(pick.title).font(.headline)
-                        Text(pick.detail).font(.caption2.monospacedDigit()).opacity(0.85)
+                        details(pick).font(.caption2).opacity(0.85)
                     }
                     .foregroundStyle(.white)
                 }
@@ -211,13 +214,13 @@ struct HomeView: View {
                 ForEach(picks.recent) { pick in
                     PickButton(pick: pick, press: press) { land in
                         HStack(spacing: 12) {
-                            VStack(alignment: .leading, spacing: 1) {
+                            VStack(alignment: .leading, spacing: 3) {
                                 Text(pick.title).font(.footnote.weight(.semibold))
-                                Text(pick.detail).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                details(pick).font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 8)
                             HStack(spacing: 3) {
-                                ForEach(Array(pick.covers.prefix(4).enumerated()), id: \.element.id) { place, shot in
+                                ForEach(Array(pick.covers.enumerated()), id: \.element.id) { place, shot in
                                     let image = ShotImage(id: shot.id, size: .strip, fill: true).frame(width: 48, height: 48).clipShape(.rect(cornerRadius: 6))
                                     if place == 0 { image.modifier(land) } else { image }
                                 }
@@ -234,7 +237,15 @@ struct HomeView: View {
     private func label(_ pick: HomePicks.Pick) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(pick.title).font(.footnote.weight(.semibold)).lineLimit(1)
-            Text(pick.detail).font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+            details(pick).font(.caption).foregroundStyle(.secondary).minimumScaleFactor(0.8)
+        }
+    }
+
+    /// 어디서 찍었는지, 언제인지 다음에 남은 사진과 동영상 수
+    private func details(_ pick: HomePicks.Pick) -> some View {
+        HStack(spacing: 7) {
+            if !pick.detail.isEmpty { Text(pick.detail).monospacedDigit().lineLimit(1) }
+            if !pick.shots.isEmpty { ShotCounts(pick.shots) }
         }
     }
 

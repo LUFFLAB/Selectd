@@ -72,6 +72,14 @@ struct PlaceTests {
         #expect(PlaceNames.area(in: "75-5", language: "ko") == nil)
     }
 
+    @Test("하루의 지역은 가장 많이 찍은 동네이고, 위치가 없으면 비워 둔다")
+    func neighborhood() throws {
+        let start = date(2026, 3, 1)
+        let mixed = shots("a", seongsu, start, days: 1, each: 5) + shots("b", yeonnam, start, days: 1, each: 2) + shots("c", nil, start, days: 1, each: 9)
+        #expect(try #require(Outing.neighborhood(of: mixed)).meters(to: seongsu) < 100)
+        #expect(Outing.neighborhood(of: shots("c", nil, start, days: 1, each: 3)) == nil)
+    }
+
     @Test("조금씩 움직이며 찍은 열 장은 두 장씩 쪼개지지 않고 한 묶음이 된다")
     func driftingScene() {
         // 바로 옆 사진끼리만 닮고, 첫 사진과 마지막 사진은 많이 다르다.

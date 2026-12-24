@@ -10,11 +10,13 @@ struct HomePicks {
 
     struct Pick: Identifiable {
         let id: String
-        let covers: [Shot]
+        var covers: [Shot]
         var kicker = ""
         var title = ""
         var detail = ""
-        let target: Target
+        /// 남은 사진. 밑에 사진 수와 동영상 수로 적는다.
+        var shots: [Shot] = []
+        var target: Target
     }
 
     var banners: [Pick] = []
@@ -33,9 +35,12 @@ struct HomePicks {
         func deck(_ id: String, title: String, dates: String? = nil, covers: Int = 1) -> Pick? {
             let shots = pending(id)
             guard !shots.isEmpty else { return nil }
-            return Pick(id: id, covers: Self.spread(shots, covers), title: title,
-                        detail: [dates, Tally(shots.count, of: index.rolls[id]?.shots ?? shots).total].compactMap { $0 }.joined(separator: " · "),
+            return Pick(id: id, covers: Self.spread(shots, covers), title: title, detail: dates ?? "", shots: shots,
                         target: .deck(roll: id, shot: shots[0].id))
+        }
+        /// 하루는 가장 많이 찍은 동네와 함께 보여 준다. 정리하는 동안 이름이 바뀌지 않게 그날 전체를 본다.
+        func day(_ roll: Roll, covers: Int = 1) -> Pick? {
+            deck(roll.id, title: rollTitle(roll, in: index, names: names), dates: Self.spot(of: roll).flatMap(names.area), covers: covers)
         }
 
         trips = index.trips.compactMap { trip in
@@ -48,7 +53,6 @@ struct HomePicks {
             names.area(place.spot).flatMap { deck(place.id, title: $0, dates: place.shots.first?.date.flatMap { first in place.shots.last?.date.map { monthsTitle(first...$0) } }, covers: 3) }
         }
         years = index.years.compactMap { deck(RollIndex.yearID($0), title: yearTitle($0)) }
-        recent = Array(index.days.lazy.compactMap { id in index.rolls[id].flatMap { deck(id, title: rollTitle($0, in: index, names: names), covers: 4) } }.prefix(6))
 
         let large = pending(Roll.largeID)
         clips = large.prefix(12).map { shot in
@@ -59,11 +63,11 @@ struct HomePicks {
         let alike = Self.pending(photos.lookAlikes, model: model, index: index)
         if let paused = model.paused {
             tiles.append(Pick(id: "paused", covers: [paused.shot], title: rollTitle(paused.roll, in: index, names: names),
-                              detail: Tally(model.remaining(in: paused.roll), of: paused.roll.shots).left, target: .deck(roll: paused.roll.id, shot: paused.shot.id)))
+                              shots: pending(paused.roll.id), target: .deck(roll: paused.roll.id, shot: paused.shot.id)))
         }
         if let most = alike.first {
             tiles.append(Pick(id: "alike", covers: most, title: String(localized: "home.lookAlikes"),
-                              detail: Tally(alike.flatMap { $0 }).total, target: .page(.lookAlikes)))
+                              shots: alike.flatMap { $0 }, target: .page(.lookAlikes)))
         }
         if let first = large.first {
             let bytes = large.reduce(0) { $0 + (photos.sizes[$1.id] ?? 0) }
@@ -73,7 +77,7 @@ struct HomePicks {
         let screenshots = pending(Roll.screenshotsID)
         if let first = screenshots.first {
             tiles.append(Pick(id: Roll.screenshotsID, covers: [first], title: String(localized: "sort.screenshots"),
-                              detail: Tally(screenshots).total, target: .page(.grid(Roll.screenshotsID))))
+                              shots: screenshots, target: .page(.grid(Roll.screenshotsID))))
         }
 
         // 하던 묶음은 맨 앞에 한 번만 놓는다.
@@ -81,12 +85,12 @@ struct HomePicks {
 
         if let most = alike.first, most.count > 2 {
             banners.append(Pick(id: "alike", covers: Self.spread(most, 3), kicker: String(localized: "home.lookAlikes"), title: most[0].date.map(dayTitle) ?? "",
-                                detail: Tally(most).total, target: .page(.lookAlikes)))
+                                shots: most, target: .page(.lookAlikes)))
         }
         if let first = large.first {
             let bytes = large.reduce(0) { $0 + (photos.sizes[$1.id] ?? 0) }
             banners.append(Pick(id: Roll.largeID, covers: large.count > 2 ? Array(large.prefix(3)) : [first], kicker: String(localized: "home.large"),
-                                title: bytes.formatted(.byteCount(style: .file)), detail: Tally(large).total,
+                                title: bytes.formatted(.byteCount(style: .file)), shots: large,
                                 target: .page(.grid(Roll.largeID))))
         }
         if var trip = trips.first {
@@ -94,7 +98,7 @@ struct HomePicks {
             banners.append(trip)
         }
         let busiest = index.days.map { ($0, model.index.rolls[$0].map(model.remaining(in:)) ?? 0) }.max { $0.1 < $1.1 }
-        if let busiest, busiest.1 >= 20, let roll = index.rolls[busiest.0], var pick = deck(roll.id, title: rollTitle(roll, in: index, names: names), covers: 3) {
+        if let busiest, busiest.1 >= 20, let roll = index.rolls[busiest.0], var pick = day(roll, covers: 3) {
             pick.kicker = String(localized: "home.busiest")
             banners.append(pick)
         }
@@ -103,10 +107,26 @@ struct HomePicks {
             let turn = (Calendar.current.dateComponents([.day], from: .distantPast, to: .now).day ?? 0) % banners.count
             banners = Array(banners[turn...] + banners[..<turn])
         }
-        if let past = model.pastToday.first, var pick = deck(past.roll.id, title: rollTitle(past.roll, in: index, names: names)) {
+        if let past = model.pastToday.first, var pick = day(past.roll) {
             pick.kicker = yearsAgo(past.years)
+            banners.removeAll { $0.id == pick.id }
             banners.insert(pick, at: 0)
         }
+        // 하던 묶음이 맨 앞 배너면 배너에서 이어 가고, 아니면 낮은 칸에서만 이어 간다.
+        if let paused = model.paused {
+            if let first = banners.first, first.id == paused.roll.id, case .deck = first.target {
+                banners[0].covers = [paused.shot] + first.covers.dropFirst().filter { $0.id != paused.shot.id }
+                banners[0].target = .deck(roll: paused.roll.id, shot: paused.shot.id)
+                tiles.removeAll { $0.id == "paused" }
+            } else {
+                banners.removeAll { $0.id == paused.roll.id }
+            }
+        }
+        // 위에서 이미 권한 날은 최근 날짜에 다시 늘어놓지 않는다.
+        let shown = Set(banners.map(\.id) + [model.paused?.roll.id].compactMap { $0 })
+        recent = Array(index.days.lazy.filter { !shown.contains($0) }.compactMap { id in
+            index.rolls[id].flatMap { day($0, covers: 3) }
+        }.prefix(6))
     }
 
     /// 맨 처음 볼 사진과 함께, 처음부터 끝까지 고르게 고른 사진. 앞의 몇 장만 놓으면 비슷한 사진만 보여 어디인지 떠오르지 않는다.
@@ -114,6 +134,11 @@ struct HomePicks {
         guard count > 1, shots.count > count else { return Array(shots.prefix(count)) }
         return (0..<count).map { shots[$0 * (shots.count - 1) / (count - 1)] }
     }
+
+    static func spot(of roll: Roll) -> Spot? { roll.day == nil ? nil : Outing.neighborhood(of: roll.shots) }
+
+    /// 이름을 물어볼 날. 홈에 보이는 날만 묻는다.
+    var dayIDs: [String] { (banners + recent).map(\.id) }
 
     /// 누르면 맨 처음 보일 사진. 화면 가까이에 있는 것만 미리 받는다.
     var openers: [String] {

@@ -483,11 +483,44 @@ struct FeedTests {
         #expect(one("common.videoCount") != "" && Tally(clips).total != Tally(clips + singles(1)).total)
     }
 
+    @Test("날짜 밑에는 사진과 동영상을 따로 세고, 스크린샷은 사진으로 센다")
+    func shotCounts() {
+        let counts = ShotCounts(singles(3) + [shot("screen", 200, .screenshot), shot("v0", 300, .video), shot("v1", 360, .video)])
+        #expect(counts.photos == 4)
+        #expect(counts.videos == 2)
+    }
+
     @Test("묶음의 표지는 앞의 비슷한 몇 장이 아니라 처음부터 끝까지 고르게 고른다")
     func covers() {
         #expect(HomePicks.spread(singles(9), 3).map(\.id) == ["s0", "s4", "s8"])
         #expect(HomePicks.spread(singles(2), 3).map(\.id) == ["s0", "s1"])
         #expect(HomePicks.spread(singles(5), 1).map(\.id) == ["s0"])
+    }
+
+    @Test("하던 날은 홈에 한 번만 나오고 보던 사진부터 이어진다")
+    func homeShowsOnce() {
+        let past = singles(4, prefix: "past", from: -2 * 365 * 86400)
+        let days = singles(3) + singles(3, prefix: "old", from: -86400) + past
+        let model = feed(RollIndex(days))
+        let picks = { HomePicks(model: model, photos: PhotoLibraryService(), names: PlaceNames(defaults: box.defaults)) }
+        func places(_ id: String) -> [String] {
+            let picks = picks()
+            return [("banner", picks.banners), ("tile", picks.tiles), ("recent", picks.recent)].flatMap { name, list in
+                list.filter { if case .deck(id, _) = $0.target { true } else { false } }.map { _ in name }
+            }
+        }
+        let anniversary = model.pastToday[0].roll.id
+        #expect(places(anniversary) == ["banner"])
+        model.open(anniversary)
+        model.pass()
+        #expect(places(anniversary) == ["banner"])
+        #expect(picks().banners[0].covers.first?.id == model.current?.id)
+
+        let other = model.index.days.first { $0 != anniversary }!
+        model.open(other)
+        model.pass()
+        #expect(places(other) == ["tile"])
+        #expect(places(anniversary) == ["banner"])
     }
 
     @Test("닮은 사진은 두 장 넘게 남았을 때만 권한다")

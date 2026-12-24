@@ -19,7 +19,9 @@
 | 낮은 칸 | 하던 묶음, 비슷한 사진, 큰 동영상, 스크린샷 |
 | 세로 카드 | 50MB가 넘는 동영상을 큰 것부터 |
 | 여행, 장소 | 처음부터 끝까지 고르게 고른 사진 세 장, 아는 이름, 시기. 지도에 핀을 놓은 방식은 겹쳐서 알아볼 수 없어 뺐다. |
-| 연도, 최근 | 지난해까지의 연도와 최근 날짜 여섯 개 |
+| 연도, 최근 | 지난해까지의 연도와 최근 날짜 여섯 개. 위에서 이미 권한 날은 최근에 다시 넣지 않는다. |
+
+날짜와 묶음 밑에는 「12장」 대신 그날 가장 많이 찍은 동네, 사진 수, 동영상 수를 아이콘과 함께 적는다. 위치를 남기지 않은 날은 수만 나온다.
 
 아래 메뉴는 홈, 정리, 설정이고 휴지통은 오른쪽에 떨어져 있다.
 
@@ -54,7 +56,7 @@
 | 앱 진입과 이동 | [RootView](Selectd/Selectd/App/RootView.swift)가 권한을 보고 [MainView](Selectd/Selectd/App/MainView.swift)로 보낸다. 탭, 정리 화면, 격자 사이의 이동은 MainView에 있다. |
 | 홈 | [HomePicks](Selectd/Selectd/Features/Home/HomePicks.swift)가 권할 묶음을 고르고 [HomeView](Selectd/Selectd/Features/Home/HomeView.swift)가 모양을 정한다. |
 | 비슷한 사진 | [PhotoSurvey](Selectd/Selectd/Core/Services/PhotoSurvey.swift)가 기기 안에서 Vision으로 장면을 견준다. 10분 안에 찍은 앞뒤 12장과 견주고, 묶음 안의 어느 한 장과 닮으면 함께 묶는다. 시뮬레이터는 이 계산을 하지 못해 비슷한 사진이 나오지 않는다. |
-| 여행과 장소 | [Places](Selectd/Selectd/Core/Models/Places.swift)가 해마다 생활권을 찾고 60km 밖에서 찍은 사진을 여행으로 묶는다. [PlaceNames](Selectd/Selectd/Core/Services/PlaceNames.swift)는 묶음 가운데 좌표를 100m쯤으로 뭉개 Apple 지도에 이름을 묻는다. |
+| 여행과 장소 | [Places](Selectd/Selectd/Core/Models/Places.swift)가 해마다 생활권을 찾고 60km 밖에서 찍은 사진을 여행으로 묶는다. [PlaceNames](Selectd/Selectd/Core/Services/PlaceNames.swift)는 묶음 가운데 좌표를 100m쯤으로 뭉개 Apple 지도에 이름을 묻는다. 날짜는 홈과 달력 아래 막대에 보이는 날만 묻는다. |
 | 정리 화면 | [FeedModel](Selectd/Selectd/Features/Feed/FeedModel.swift)이 보는 날과 사진을 정한다. 다음 자리는 `destination(after:)`에서만 계산한다. [FeedStage](Selectd/Selectd/Features/Feed/FeedStage.swift)는 손짓과 카드의 움직임, [FeedView](Selectd/Selectd/Features/Feed/FeedView.swift)는 위아래 버튼이다. |
 | 위젯 | [SortWidget](Selectd/SelectdWidget/SortWidget.swift). App Group `group.com.finn.photoCleaner`와 위젯 ID `com.finn.photoCleaner.widget`의 배포용 프로파일이 있어야 스토어에 올릴 수 있다. |
 | 설정 | [SettingsView](Selectd/Selectd/Features/Settings/SettingsView.swift), 화면 모드 미리보기는 [AppearancePicker](Selectd/Selectd/Features/Settings/AppearancePicker.swift) |

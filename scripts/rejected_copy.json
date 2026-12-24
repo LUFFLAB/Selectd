@@ -252,6 +252,13 @@
     "fix": "실제 사진을 겹쳐 놓고 「비슷한 사진」과 장수를 함께 적는다."
   },
   {
+    "id": "selectd-bare-count",
+    "pattern": "detail:[^\\n]*Tally\\(|Text\\(Tally\\(left, of: roll\\.shots\\)",
+    "flags": "g",
+    "why": "Selectd 홈에서 날짜 밑에 「12장」, 「11장」만 줄줄이 적혀 그날이 어떤 날인지 떠오르지 않았다.",
+    "fix": "찍은 동네와 함께 ShotCounts로 사진 수와 동영상 수를 아이콘으로 나눠 적는다."
+  },
+  {
     "id": "selectd-crowded-header",
     "pattern": "\"(?:clock\\.arrow\\.|folder\\.badge\\.|ellipsis)[\\w.]*\"",
     "flags": "g",

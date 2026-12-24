@@ -88,10 +88,14 @@ nonisolated struct Outing: Identifiable, Equatable, Sendable {
     }
 
     /// 사진이 가장 많이 모인 칸의 가운데. 두 도시를 다닌 여행도 바다 한가운데로 잡히지 않는다.
-    private static func center(of shots: [Shot]) -> Spot {
-        let cells = Dictionary(grouping: shots.compactMap(\.spot)) { $0.cell(0.1) }
-        let best = cells.max { ($0.value.count, $1.key.x, $1.key.y) < ($1.value.count, $0.key.x, $0.key.y) }
-        return Spot.middle(of: best?.value ?? [])
+    private static func center(of shots: [Shot]) -> Spot { busiest(shots, 0.1) ?? Spot.middle(of: []) }
+
+    /// 하루 가운데 가장 많이 찍은 동네. 위치를 남긴 사진이 없으면 nil
+    static func neighborhood(of shots: [Shot]) -> Spot? { busiest(shots, 0.02) }
+
+    private static func busiest(_ shots: [Shot], _ degrees: Double) -> Spot? {
+        let cells = Dictionary(grouping: shots.compactMap(\.spot)) { $0.cell(degrees) }
+        return cells.max { ($0.value.count, $1.key.x, $1.key.y) < ($1.value.count, $0.key.x, $0.key.y) }.map { Spot.middle(of: $0.value) }
     }
 
     /// 여행이 아닌 날 자주 찍은 곳. 사진이 많은 칸부터 이웃한 칸을 묶는다.
