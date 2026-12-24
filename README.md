@@ -35,6 +35,6 @@ SwiftUI, Photos, AVFoundation, StoreKit 등 Apple 프레임워크를 사용합�
 - [이전 App Store 화면](Selectd/Docs/assets/app-store)에는 개편 전 카드 화면이 담겨 있습니다.
 - [사진 로딩 개선 기록](Selectd/Docs/photo-loading-performance.md)과 [실행 취소 설계 회고](Selectd/Docs/undo-portfolio.md)는 초기 구현 과정을 다룹니다.
 - [인앱 평가 계획](Selectd/Docs/01-plan/features/in-app-review.plan.md)과 [설계](Selectd/Docs/02-design/features/in-app-review.design.md)에 평가 요청 조건을 정리했습니다.
-- [배포 워크플로](.github/workflows/deploy.yml)는 [Fastfile](Selectd/fastlane/Fastfile)을 통해 버전 변경, 서명, 업로드, 심사 제출과 자동 출시를 요청합니다. 배포 전 [버전과 스킴 차이](HANDOFF.md#배포-변경은-별도-보존)를 확인하세요.
+- [배포 워크플로](.github/workflows/deploy.yml)는 [Fastfile](Selectd/fastlane/Fastfile)을 통해 버전 변경, 서명, 업로드, 심사 제출과 자동 출시를 요청합니다. 배포 전에 `python3 scripts/check_release.py`를 실행하세요. 확인하는 범위는 [배포 전에](HANDOFF.md#배포-전에)에 있습니다.
 
 [라이선스](LICENSE)
