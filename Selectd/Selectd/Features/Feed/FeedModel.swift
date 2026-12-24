@@ -163,9 +163,13 @@ final class FeedModel {
     }
 
     /// 사진이 늘거나 줄면 장소와 여행의 경계가 달라질 수 있어, 보던 사진이 든 묶음을 다시 찾는다.
+    /// 둘로 나뉘면 앞쪽이 같은 이름으로 남으므로 이름만 보고 정하지 않는다. 묶음이 없어졌으면 그 사진을 찍은 날로 간다.
     private func follow(_ id: String?, _ shot: String?) -> String? {
-        guard let id, let shot, index.rolls[id] == nil else { return id }
-        return (index.trips + index.places).first { $0.id.prefix(5) == id.prefix(5) && $0.shots.contains { $0.id == shot } }?.id ?? id
+        guard let id, let shot, id.hasPrefix("trip-") || id.hasPrefix("place-"), index.shot(shot) != nil else { return id }
+        let holds = { (shots: [Shot]) in shots.contains { $0.id == shot } }
+        if let roll = index.rolls[id], holds(roll.shots) { return id }
+        return (index.trips + index.places).first { $0.id.prefix(5) == id.prefix(5) && holds($0.shots) }?.id
+            ?? index.days.first { index.rolls[$0].map { holds($0.shots) } ?? false } ?? id
     }
 
     func update(_ index: RollIndex) {
@@ -174,7 +178,12 @@ final class FeedModel {
         let today = today()
         anniversaries = index.days.compactMap { id in index.yearsAgo(id, today: today).map { (id, $0) } }
         version += 1
-        if rollID != nil { rollID = follow(rollID, shotID) }
+        // 보던 사진이 사라졌거나 이미 정한 사진이면 그 뒤에 남은 사진부터 이어 간다.
+        let next = old.flatMap { old in
+            let start = old.shots.firstIndex { $0.id == shotID } ?? 0
+            return (old.shots[start...] + old.shots[..<start]).first { isPending($0) && index.shot($0.id) != nil }?.id
+        }
+        if rollID != nil { rollID = follow(rollID, next ?? shotID) }
         let saved = follow(defaults.string(forKey: Self.rollKey), defaults.string(forKey: Self.shotKey))
         order = index.order(resuming: rollID ?? saved, today: today)
         // 홈에서 고른 묶음이 통째로 사라졌으면 다른 날로 끌고 가지 않는다.
@@ -183,15 +192,11 @@ final class FeedModel {
             return
         }
         // 다 끝냈거나 접근 권한이 돌아온 뒤에는 남은 사진부터 다시 찾는다.
-        guard !isFinished, let old, let roll, let shotID else {
+        guard !isFinished, old != nil, roll != nil, shotID != nil else {
             resume(at: defaults.string(forKey: Self.shotKey))
             return
         }
-        guard current == nil else { return }
-        // 보던 사진이 사라졌으면 그 뒤에 있던 사진부터 이어 간다.
-        let left = Set(roll.shots.lazy.filter(isPending).map(\.id))
-        let start = old.shots.firstIndex { $0.id == shotID } ?? 0
-        resume(at: old.shots[start...].first { left.contains($0.id) }?.id)
+        if current == nil { resume(at: next) }
     }
 
     /// 넘기기를 열면 하던 자리부터, 다 끝냈으면 남은 날부터 보여 준다.

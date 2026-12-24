@@ -401,6 +401,66 @@ struct FeedTests {
         #expect(model.current?.id == "s0")
     }
 
+    /// 집에서 찍은 엿새와 여행 한 번. `isSplit`이면 여덟 장 뒤에 집에서 찍은 사진이 끼어 여행이 나뉜다.
+    private func trip(_ count: Int = 20, isSplit: Bool, without gone: String? = nil) -> RollIndex {
+        let home = Spot(latitude: 37.5446, longitude: 127.0559), away = Spot(latitude: 33.4996, longitude: 126.5312)
+        func shot(_ id: String, _ seconds: TimeInterval, _ spot: Spot) -> Shot { Shot(id: id, date: noon.addingTimeInterval(seconds), spot: spot) }
+        let days = (0..<6).map { shot("home\($0)", Double($0 - 20) * day, home) }
+        let trip = (0..<count).map { shot("t\($0)", Double($0) * 600 - 5 * day, away) }
+        let between = isSplit ? [shot("between", 7.5 * 600 - 5 * day, home)] : []
+        return RollIndex((days + trip + between).filter { $0.id != gone })
+    }
+
+    @Test("보던 여행이 둘로 나뉘어도 정리가 끝나지 않고 남은 사진을 이어 간다",
+          arguments: [(looksBack: false, gone: nil, next: "t8"), (false, "t8", "t9"), (true, nil, "t8")])
+    func tripSplits(looksBack: Bool, gone: String?, next: String) throws {
+        let model = feed(trip(isSplit: false))
+        model.open(try #require(model.index.trips.first).id)
+        for _ in 0..<8 { model.pass() }
+        if looksBack { model.previous() }
+        let split = trip(isSplit: true, without: gone)
+        #expect(split.trips.count == 2)
+        model.update(split)
+        #expect(!model.isFinished)
+        #expect(model.current?.id == next)
+        #expect(model.remaining == (gone == nil ? 12 : 11))
+        #expect(model.paused?.shot.id == next)
+        #expect(feed(split).paused?.shot.id == next)
+    }
+
+    @Test("앱을 꺼 둔 사이 여행이 둘로 나뉘어도 보던 사진부터 이어진다")
+    func tripSplitsWhileClosed() throws {
+        let model = feed(trip(isSplit: false))
+        model.open(try #require(model.index.trips.first).id)
+        for _ in 0..<8 { model.pass() }
+        let next = feed(trip(isSplit: true))
+        #expect(next.paused?.shot.id == "t8")
+        #expect(next.current?.id == "t8")
+    }
+
+    @Test("나뉜 뒤쪽이 여행으로 묶기에 적으면 보던 사진을 찍은 날에서 이어 간다")
+    func tripRemainderIsSmall() throws {
+        let model = feed(trip(12, isSplit: false))
+        model.open(try #require(model.index.trips.first).id)
+        for _ in 0..<8 { model.pass() }
+        let split = trip(12, isSplit: true)
+        #expect(split.trips.count == 1)
+        model.update(split)
+        #expect(!model.isFinished)
+        #expect(model.current?.id == "t8")
+        #expect(model.roll?.isDay == true)
+    }
+
+    @Test("앞쪽 여행을 보고 있었으면 뒤쪽으로 건너뛰지 않는다")
+    func tripSplitsBehind() throws {
+        let model = feed(trip(isSplit: false))
+        model.open(try #require(model.index.trips.first).id)
+        for _ in 0..<3 { model.pass() }
+        model.update(trip(isSplit: true))
+        #expect(model.current?.id == "t3")
+        #expect(model.remaining == 5)
+    }
+
     @Test("이미 사진 앱에서 지워진 사진은 휴지통 숫자에 세지 않는다")
     func trashCount() {
         let model = feed(RollIndex(singles(3)))

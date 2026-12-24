@@ -74,8 +74,8 @@ struct MainView: View {
             await photos.load()
             guard !Task.isCancelled else { return }
             model.update(photos.index)
-            // 보던 묶음이 사진 앱에서 통째로 지워졌으면 빈 화면에 두지 않는다.
-            if let sheet, model.index.rolls[sheet.roll] == nil { self.sheet = nil }
+            // 보던 묶음이 사라지거나 나뉘었으면 다른 묶음의 격자에 두지 않는다.
+            if let sheet, sheet.roll != model.rollID || model.index.rolls[sheet.roll] == nil { self.sheet = nil }
             path.removeAll { if case .grid(let id) = $0 { model.index.rolls[id] == nil } else { false } }
             await photos.explore()
         }
