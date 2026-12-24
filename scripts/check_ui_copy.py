@@ -90,6 +90,16 @@ def matches(pattern, text):
             yield first + 1
 
 
+def unused(swift):
+    """만들어 놓고 아무도 쓰지 않는 타입. 남아 있으면 다음 사람이 지금 방식인 줄 알고 베낀다."""
+    code = {path: re.sub(r"(?m)^[ \t]*//.*$", "", path.read_text(encoding="utf-8")) for path in swift}
+    everything = "\n".join(code.values())
+    for path, text in code.items():
+        for match in re.finditer(r"(?m)^(@main\s+)?(?:@\w+(?:\([^)]*\))?\s+)*(?:\w+ )*?(?:struct|class|enum|actor|protocol) (\w+)", text):
+            if not match[1] and len(re.findall(rf"\b{match[2]}\b", everything)) == 1:
+                yield path, text.count("\n", 0, match.start(2)) + 1, match[2]
+
+
 def check(app):
     swift = sorted(app.rglob("*.swift")) + sorted((app.parent / "SelectdWidget").rglob("*.swift"))
     catalogs = sorted(app.rglob("*.xcstrings"))
@@ -114,6 +124,8 @@ def check(app):
                 if name.as_posix() not in owners:
                     for line in matches(re.compile(pattern), code):
                         issues.add(f"{name}:{line}  {fix}")
+    for path, line, name in unused(swift):
+        issues.add(f"{path.name}:{line}  {name}을 쓰는 곳이 없습니다. 지우세요.")
     if issues:
         raise SystemExit("\n".join(sorted(issues)))
     print(f"문구 검사 통과  Swift {len(swift)}개, 문자열 카탈로그 {len(catalogs)}개, 거절 목록 {len(rules)}개")
