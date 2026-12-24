@@ -1,6 +1,6 @@
 """거절된 문구와 화면 구성, 그리고 정해 둔 한 곳을 거치지 않는 코드를 찾는다.
 
-거절 목록의 원본은 LUFFLAB 작업 공간의 docs/rejected-copy.json이고, scripts/rejected_copy.json은 CI에서 쓰는 사본이다.
+거절 목록의 원본은 LUFFLAB 작업 공간의 docs/rejected-copy.json이고, scripts/rejected-copy.json은 CI에서 쓰는 사본이다.
 원본을 고친 뒤에는 python3 scripts/check_ui_copy.py --sync를 실행한다.
 예외가 필요하면 그 줄에 "copy-allow: 이유, 만료일(YYYY-MM-DD), 승인자"를 적는다.
 """
@@ -13,7 +13,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "Selectd" / "Selectd"
 WIDGET = "SelectdWidget/SortWidget.swift"
-SNAPSHOT = Path(__file__).with_name("rejected_copy.json")
+SNAPSHOT = Path(__file__).with_name("rejected-copy.json")
 SOURCE = ROOT.parents[1] / "docs" / "rejected-copy.json"
 
 # 문장 속에서는 써도 되지만 그것만으로 버튼이나 제목이 되면 안 되는 말
