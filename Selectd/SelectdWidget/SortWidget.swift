@@ -8,7 +8,7 @@ struct SortWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "sort", provider: SortProvider()) { SortWidgetView(entry: $0) }
             .configurationDisplayName("tab.deck")
-            .supportedFamilies([.systemLarge])
+            .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
             .contentMarginsDisabled()
     }
 }
@@ -82,14 +82,16 @@ struct SortEntry: TimelineEntry {
     /// 위젯에서 방금 정한 것. 그 뒤에 앱에서 다른 일을 했으면 없다.
     var last: PhotoDecision?
 
-    static func current() async -> SortEntry {
+    static func current(_ size: CGSize) async -> SortEntry {
+        // iOS는 위젯 크기에 비해 큰 사진을 거부하고 위젯을 빈칸으로 둔다. 짧은 변의 네 배까지는 어느 기기에서나 받는다.
+        let side = min(960, min(size.width, size.height) * 4)
         let access = PHPhotoLibrary.authorizationStatus(for: .readWrite)
         guard access == .authorized || access == .limited, let decisions = DecisionManager.widget() else { return SortEntry(content: .closed) }
         let last = LastTap.id.flatMap { decisions.lastChange?.ids == [$0] ? decisions.decision(for: $0) : nil }
         guard let deck = Deck.next(decisions) else { return SortEntry(content: .done, last: last) }
         // 오프라인이면 iCloud에만 있는 사진은 건너뛴다.
         for asset in deck.photos.prefix(5) {
-            guard let image = await picture(of: asset) else { continue }
+            guard let image = await picture(of: asset, side: side) else { continue }
             let years = Calendar.current.dateComponents([.year], from: deck.day, to: Calendar.current.startOfDay(for: .now))
             let isToday = Calendar.current.date(byAdding: years, to: deck.day) == Calendar.current.startOfDay(for: .now)
             let title = isToday && years.year ?? 0 > 0 ? yearsAgo(years.year ?? 0) : dayTitle(deck.day)
@@ -98,13 +100,13 @@ struct SortEntry: TimelineEntry {
         return SortEntry(content: .closed)
     }
 
-    private static func picture(of asset: PHAsset) async -> UIImage? {
+    private static func picture(of asset: PHAsset, side: CGFloat) async -> UIImage? {
         let options = PHImageRequestOptions()
         options.deliveryMode = .highQualityFormat
         options.resizeMode = .exact
         options.isNetworkAccessAllowed = true
         return await withCheckedContinuation { answer in
-            PHImageManager.default().requestImage(for: asset, targetSize: CGSize(width: 960, height: 960), contentMode: .aspectFit, options: options) { image, _ in
+            PHImageManager.default().requestImage(for: asset, targetSize: CGSize(width: side, height: side), contentMode: .aspectFit, options: options) { image, _ in
                 answer.resume(returning: image)
             }
         }
@@ -115,12 +117,14 @@ struct SortProvider: TimelineProvider {
     func placeholder(in context: Context) -> SortEntry { SortEntry(content: .done) }
 
     func getSnapshot(in context: Context, completion: @escaping @Sendable (SortEntry) -> Void) {
-        Task { completion(await SortEntry.current()) }
+        let size = context.displaySize
+        Task { completion(await SortEntry.current(size)) }
     }
 
     func getTimeline(in context: Context, completion: @escaping @Sendable (Timeline<SortEntry>) -> Void) {
+        let size = context.displaySize
         Task {
-            let entry = await SortEntry.current()
+            let entry = await SortEntry.current(size)
             let tomorrow = Calendar.current.dateInterval(of: .day, for: .now)?.end ?? .now
             completion(Timeline(entries: [entry], policy: .after(tomorrow)))
         }
@@ -171,12 +175,18 @@ struct UndoIntent: AppIntent {
 }
 
 struct SortWidgetView: View {
+    @Environment(\.widgetFamily) private var family
     let entry: SortEntry
 
     var body: some View {
         Group {
             switch entry.content {
-            case .photo(let photo): sort(photo)
+            case .photo(let photo):
+                switch family {
+                case .systemSmall: small(photo)
+                case .systemMedium: medium(photo)
+                default: large(photo)
+                }
             case .done:
                 VStack(spacing: 14) {
                     Text("sort.finished").font(.headline)
@@ -185,46 +195,109 @@ struct SortWidgetView: View {
             case .closed: Text(verbatim: "Selectd").font(.headline)
             }
         }
-        .padding(14)
         .foregroundStyle(.white)
+        // 버튼 사이 자리가 좁아 글자가 더 커지면 잘린다.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .containerBackground(Color(white: 0.06), for: .widget)
     }
 
-    private func sort(_ photo: SortEntry.Photo) -> some View {
+    private func large(_ photo: SortEntry.Photo) -> some View {
         VStack(spacing: 10) {
-            Image(uiImage: photo.image).resizable().widgetAccentedRenderingMode(.fullColor).aspectRatio(contentMode: .fit)
-                .clipShape(.rect(cornerRadius: 10))
-                .privacySensitive()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .id(photo.id)
-                .transition(.push(from: entry.last == .kept ? .leading : .trailing))
+            picture(photo)
             HStack {
-                button("trash.fill", DecideIntent(photo.id, keeps: false)).accessibilityLabel("common.delete")
+                trash(photo)
                 Spacer(minLength: 8)
                 undo
-                VStack(spacing: 1) {
-                    Text(photo.title).font(.subheadline.weight(.semibold))
-                    Text(photo.left).font(.footnote.monospacedDigit()).foregroundStyle(.white.opacity(0.6))
-                }
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                caption(photo)
                 Spacer(minLength: 8)
-                button("checkmark", DecideIntent(photo.id, keeps: true)).accessibilityLabel("library.keep")
+                keep(photo)
             }
         }
-        // 버튼 사이 자리가 좁아 글자가 더 커지면 잘린다.
-        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .padding(14)
+    }
+
+    private func medium(_ photo: SortEntry.Photo) -> some View {
+        HStack(spacing: 0) {
+            filled(photo).aspectRatio(1, contentMode: .fit)
+            VStack(spacing: 0) {
+                HStack(alignment: .top) {
+                    caption(photo, alignment: .leading)
+                    Spacer(minLength: 0)
+                    undo
+                }
+                Spacer(minLength: 0)
+                HStack {
+                    trash(photo)
+                    Spacer(minLength: 0)
+                    keep(photo)
+                }
+            }
+            .padding(14)
+        }
+    }
+
+    private func small(_ photo: SortEntry.Photo) -> some View {
+        filled(photo)
+            .overlay(alignment: .topTrailing) { undo.padding(10) }
+            .overlay(alignment: .bottom) {
+                HStack {
+                    trash(photo, side: 44)
+                    Spacer()
+                    keep(photo, side: 44)
+                }
+                .padding(10)
+            }
+    }
+
+    private func picture(_ photo: SortEntry.Photo) -> some View {
+        Image(uiImage: photo.image).resizable().widgetAccentedRenderingMode(.fullColor).aspectRatio(contentMode: .fit)
+            .clipShape(.rect(cornerRadius: 10))
+            .privacySensitive()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .id(photo.id)
+            .transition(move)
+    }
+
+    /// 작은 위젯에서는 사진이 작아지지 않게 가장자리를 조금 자르고 가득 채운다.
+    private func filled(_ photo: SortEntry.Photo) -> some View {
+        Color.clear
+            .overlay {
+                Image(uiImage: photo.image).resizable().widgetAccentedRenderingMode(.fullColor).aspectRatio(contentMode: .fill)
+                    .privacySensitive()
+                    .id(photo.id)
+                    .transition(move)
+            }
+            .clipped()
+    }
+
+    private var move: AnyTransition { .push(from: entry.last == .kept ? .leading : .trailing) }
+
+    private func caption(_ photo: SortEntry.Photo, alignment: HorizontalAlignment = .center) -> some View {
+        VStack(alignment: alignment, spacing: 1) {
+            Text(photo.title).font(.subheadline.weight(.semibold))
+            Text(photo.left).font(.footnote.monospacedDigit()).foregroundStyle(.white.opacity(0.6))
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+    }
+
+    private func trash(_ photo: SortEntry.Photo, side: CGFloat = 54) -> some View {
+        button("trash.fill", DecideIntent(photo.id, keeps: false), side: side).accessibilityLabel("common.delete")
+    }
+
+    private func keep(_ photo: SortEntry.Photo, side: CGFloat = 54) -> some View {
+        button("checkmark", DecideIntent(photo.id, keeps: true), side: side).accessibilityLabel("library.keep")
     }
 
     @ViewBuilder private var undo: some View {
         if entry.last != nil { button("arrow.uturn.backward", UndoIntent(), side: 44).accessibilityLabel("home.action.undo") }
     }
 
-    private func button(_ symbol: String, _ intent: some AppIntent, side: CGFloat = 54) -> some View {
+    private func button(_ symbol: String, _ intent: some AppIntent, side: CGFloat) -> some View {
         Button(intent: intent) {
             Image(systemName: symbol).font(.system(size: side * 0.38, weight: .semibold))
                 .frame(width: side, height: side)
-                .background(.white.opacity(0.17), in: .circle)
+                .background(family == .systemSmall ? .black.opacity(0.55) : .white.opacity(0.17), in: .circle)
         }
         .buttonStyle(.plain)
     }
