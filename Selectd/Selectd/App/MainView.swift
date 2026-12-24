@@ -3,12 +3,12 @@ import PhotosUI
 import StoreKit
 import SwiftUI
 
-/// 홈에서 고르고 넘기기에서 정한다. 메뉴는 정리하는 동안에도 그대로 있어 언제든 다른 곳으로 갈 수 있다.
+/// 홈이나 정리 탭에서 고르면 정리 화면이 그 위를 덮고, 나가면 고르던 자리로 돌아간다.
 struct MainView: View {
     enum Place: Hashable { case home, deck, settings, trash }
     /// 홈에서 여는 화면
     enum Route: Hashable {
-        case calendar, lookAlikes
+        case lookAlikes
         case grid(String)
     }
 
@@ -17,9 +17,11 @@ struct MainView: View {
     @Environment(ReviewRequestManager.self) private var reviews
     @Environment(\.requestReview) private var requestReview
     @Environment(\.scenePhase) private var scene
+    @AppStorage("appearance") private var appearance = AppAppearance.system
     @State private var model: FeedModel
     @State private var place = Place.home
     @State private var path: [Route] = []
+    @State private var isSorting = false
     @State private var sheet: Sheet?
     @State private var stage = CGRect.zero
     @State private var hero: Hero?
@@ -53,8 +55,12 @@ struct MainView: View {
                 Color.black.ignoresSafeArea()
                 EmptyLibraryView()
             } else {
-                tabs
+                // 사진이 커지는 동안 다른 탭을 누르면 나갈 때 엉뚱한 탭으로 돌아간다.
+                tabs.allowsHitTesting(!isResting && hero == nil && !showsDeck)
+                    .accessibilityHidden(showsDeck)
+                    .environment(\.isCovered, showsDeck)
             }
+            if showsDeck { deck.transition(.opacity) }
             Color.black.opacity(veil).ignoresSafeArea().allowsHitTesting(false)
             if let hero {
                 ShotImage(id: hero.id, size: .full, fill: true)
@@ -74,15 +80,17 @@ struct MainView: View {
             await photos.load()
             guard !Task.isCancelled else { return }
             model.update(photos.index)
+            // 정리할 사진이 없어졌으면, 나중에 사진이 들어와도 정리 화면이 저절로 열리지 않게 한다.
+            if !showsDeck { isSorting = false }
             // 보던 묶음이 사라지거나 나뉘었으면 다른 묶음의 격자에 두지 않는다.
             if let sheet, sheet.roll != model.rollID || model.index.rolls[sheet.roll] == nil { self.sheet = nil }
             path.removeAll { if case .grid(let id) = $0 { model.index.rolls[id] == nil } else { false } }
             await photos.explore()
         }
         .onChange(of: model.finishes) {
-            guard place == .deck else { return }
+            guard isSorting else { return }
             sheet = nil
-            place = .home
+            isSorting = false
             isResting = true
             Task {
                 try? await Task.sleep(for: .milliseconds(600))
@@ -93,16 +101,17 @@ struct MainView: View {
             requestReview()
             reviews.didRequestReview()
         }
-        .onChange(of: place) { _, place in
-            if place == .deck { model.resume() }
-        }
         .photoError($decisions.failure)
+        // 정리 화면은 밝은 모드에서도 검은색이라 시계와 배터리를 희게 한다.
+        .preferredColorScheme(showsDeck && sheet == nil ? .dark : appearance.scheme)
     }
+
+    private var showsDeck: Bool { isSorting && !model.isFinished && model.current != nil }
 
     private var tabs: some View {
         TabView(selection: $place) {
             Tab("tab.home", systemImage: "house", value: Place.home) { home }
-            Tab("tab.deck", systemImage: "rectangle.stack", value: Place.deck) { deck }
+            Tab("tab.deck", systemImage: "rectangle.stack", value: Place.deck) { sort }
             Tab("tab.settings", systemImage: "gearshape", value: Place.settings) { SettingsView() }
             Tab("tab.trash", systemImage: "trash", value: Place.trash, role: Self.apart) { TrashView() }
                 .badge(decisions.trashed(in: photos.assets).count)
@@ -117,11 +126,9 @@ struct MainView: View {
 
     private var home: some View {
         NavigationStack(path: $path) {
-            HomeView(model: model, active: place == .home, open: open, go: { path.append($0) })
-                .allowsHitTesting(!isResting)
+            HomeView(model: model, active: place == .home && !showsDeck, open: open, go: { path.append($0) }, openCalendar: { place = .deck })
                 .navigationDestination(for: Route.self) { route in
                     switch route {
-                    case .calendar: CalendarView(model: model, open: open)
                     case .lookAlikes: LookAlikesView(model: model)
                     case .grid(let id):
                         if let roll = model.index.rolls[id] {
@@ -133,19 +140,28 @@ struct MainView: View {
         }
     }
 
+    /// 정리 탭. 언제 눌러도 날짜를 고르는 화면이 열리고, 하던 묶음은 아래에 붙어 있다.
+    private var sort: some View {
+        NavigationStack {
+            // 사진을 읽기 전에 열면 마지막 달의 자리를 알 수 없어, 읽은 뒤에 다시 만든다.
+            CalendarView(model: model, open: open).id(photos.hasLoaded)
+        }
+    }
+
+    private func leave(to next: Place) {
+        withAnimation(.easeOut(duration: 0.22)) { isSorting = false }
+        place = next
+    }
+
     private var deck: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            if model.isFinished || model.current == nil {
-                Text("sort.finished").font(.headline).foregroundStyle(.white)
-            } else {
-                FeedView(model: model, active: place == .deck && sheet == nil && hero == nil, onStage: { stage = $0 },
-                         openGrid: spread,
-                         trashed: decisions.trashed(in: photos.assets).count, home: { place = .home }, openTrash: { place = .trash })
-                    .opacity(hero == nil ? 1 : 0)
-                    .allowsHitTesting(sheet == nil && hero == nil)
-                    .accessibilityHidden(sheet != nil)
-            }
+            FeedView(model: model, active: sheet == nil && hero == nil, onStage: { stage = $0 }, openGrid: spread,
+                     trashed: decisions.trashed(in: photos.assets).count, isFromHome: place == .home,
+                     leave: { leave(to: place) }, openTrash: { leave(to: .trash) })
+                .opacity(hero == nil ? 1 : 0)
+                .allowsHitTesting(sheet == nil && hero == nil)
+                .accessibilityHidden(sheet != nil)
             if let sheet, let roll = model.index.rolls[sheet.roll] {
                 NavigationStack {
                     RollGridView(model: model, roll: roll, burst: sheet.burst, focus: sheet.focus, hidden: hero?.id, onLand: land,
@@ -154,8 +170,6 @@ struct MainView: View {
                 .transition(.opacity)
             }
         }
-        // 사진을 미는 동안에는 메뉴를 접고, 화면 아래 두 끝에 홈과 휴지통만 남긴다.
-        .toolbarVisibility(model.isFinished || model.current == nil ? .visible : .hidden, for: .tabBar)
     }
 
     // MARK: - 화면 사이를 오가는 사진
@@ -165,15 +179,15 @@ struct MainView: View {
         shot.rect(in: stage.size).offsetBy(dx: stage.minX, dy: stage.minY)
     }
 
-    /// 홈이나 달력에서 누른 사진이 커지며 넘기기로 이어진다.
+    /// 홈이나 달력에서 누른 사진이 커지며 정리 화면으로 이어진다.
     private func open(_ roll: String, _ shot: String?, _ rect: CGRect) {
         guard hero == nil else { return }
         model.open(roll, shot: shot)
         guard let first = model.current else { return }
         sheet = nil
-        // 넘기기를 아직 한 번도 그리지 않았으면 사진이 갈 자리를 모른다.
+        // 정리 화면을 아직 한 번도 그리지 않았으면 사진이 갈 자리를 모른다.
         guard rect.width > 0, stage.width > 0 else {
-            place = .deck
+            isSorting = true
             return
         }
         hero = Hero(id: first.id, rect: rect, radius: 12)
@@ -182,7 +196,8 @@ struct MainView: View {
             hero?.rect = spot(of: first)
             hero?.radius = 0
         } completion: {
-            place = .deck
+            // 커지는 사이 사진 앱에서 지워졌을 수 있다.
+            isSorting = !model.isFinished && model.current != nil
             veil = 0
             hero = nil
         }

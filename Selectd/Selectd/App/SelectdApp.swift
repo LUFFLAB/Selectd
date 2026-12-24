@@ -21,7 +21,6 @@ enum AppAppearance: String {
 
 @main
 struct SelectdApp: App {
-    @AppStorage("appearance") private var appearance = AppAppearance.system
     @State private var permissionManager = PermissionManager()
     @State private var photoService = PhotoLibraryService()
     @State private var decisionManager = DecisionManager()
@@ -32,7 +31,6 @@ struct SelectdApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
-                .preferredColorScheme(appearance.scheme)
                 .environment(permissionManager)
                 .environment(photoService)
                 .environment(decisionManager)

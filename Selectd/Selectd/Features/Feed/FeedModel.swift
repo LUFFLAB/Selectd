@@ -199,16 +199,6 @@ final class FeedModel {
         if current == nil { resume(at: next) }
     }
 
-    /// 넘기기를 열면 하던 자리부터, 다 끝냈으면 남은 날부터 보여 준다.
-    func resume() {
-        guard let next = upNext else { return }
-        pause(true)
-        guard isFinished else { return }
-        rollID = next.roll.id
-        trail = []
-        go(to: next.roll, next.shot)
-    }
-
     private func resume(at saved: String?) {
         guard let first = order.first, let roll = index.rolls[first] else {
             rollID = nil
@@ -308,22 +298,14 @@ final class FeedModel {
         return true
     }
 
-    /// 격자에서 고른 여러 장. 보던 사진도 정했으면 남은 사진으로 옮긴다. 실제로 정한 사진만 돌려준다.
+    /// 격자에서 고른 여러 장을 버린다. 보던 사진도 버렸으면 남은 사진으로 옮긴다. 실제로 버린 사진만 돌려준다.
     @discardableResult
-    func decide(_ ids: [String], _ decision: PhotoDecision) -> [String] {
+    func trash(picked ids: [String]) -> [String] {
         let before = decisions.revision
-        let done: [String]
-        switch decision {
-        case .kept:
-            guard decisions.keep(ids) else { return [] }
-            done = ids
-        case .trashed:
-            let photos = seen.photos(picked: ids)
-            guard decisions.trash(photos) else { return [] }
-            done = photos.map(\.id)
-        }
+        let photos = seen.photos(picked: ids)
+        guard decisions.trash(photos) else { return [] }
         if decisions.revision != before, current.map(isPending) != true { settle() }
-        return done
+        return photos.map(\.id)
     }
 
     @discardableResult
@@ -335,7 +317,7 @@ final class FeedModel {
             go(to: roll, shot)
             break
         }
-        // 휴지통에서 되살린 일을 취소하면 보던 사진이 사라질 수 있다.
+        // 예전 버전의 휴지통에서 되살린 일을 취소하면 보던 사진이 사라질 수 있다.
         if current == nil { settle() }
         return change
     }

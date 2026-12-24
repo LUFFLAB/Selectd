@@ -29,7 +29,7 @@ struct LookAlikesView: View {
                     withAnimation(.snappy(duration: 0.3)) { _ = model.decisions.undo() }
                     self.decided = nil
                 }
-            }, decide: { decide($0, Array(selection)) })
+            }, delete: { delete(Array(selection)) })
         }
         .navigationTitle(selection.isEmpty ? String(localized: "home.lookAlikes") : Tally(selection.count, of: groups.flatMap { $0 }).selected)
         .navigationBarTitleDisplayMode(.inline)
@@ -93,8 +93,7 @@ struct LookAlikesView: View {
         }
         .buttonStyle(.plain)
         .contextMenu {
-            Button("library.keep", systemImage: "checkmark") { decide(.kept, [shot.id]) }
-            Button("common.delete", systemImage: "trash", role: .destructive) { decide(.trashed, [shot.id]) }
+            Button("common.delete", systemImage: "trash", role: .destructive) { delete([shot.id]) }
         } preview: {
             // 초점이 맞았는지 보려고 길게 누르면 크게 보여 준다.
             let rect = shot.rect(in: CGSize(width: 340, height: 520))
@@ -104,11 +103,11 @@ struct LookAlikesView: View {
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    private func decide(_ decision: PhotoDecision, _ ids: [String]) {
-        let done = model.decide(ids, decision)
+    private func delete(_ ids: [String]) {
+        let done = model.trash(picked: ids)
         guard !done.isEmpty else { return }
         decided = model.decisions.revision
         selection.subtract(done)
-        (decision == .trashed ? Haptic.drop : .check).play()
+        Haptic.drop.play()
     }
 }

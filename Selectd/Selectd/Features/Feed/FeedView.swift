@@ -7,7 +7,9 @@ struct FeedView: View {
     let onStage: (CGRect) -> Void
     let openGrid: (FeedModel.Burst?) -> Void
     let trashed: Int
-    let home: () -> Void
+    /// 접힌 메뉴에는 고르던 탭의 아이콘이 남고, 누르면 그 탭으로 돌아간다.
+    let isFromHome: Bool
+    let leave: () -> Void
     let openTrash: () -> Void
 
     @Environment(PhotoLibraryService.self) private var photos
@@ -32,7 +34,7 @@ struct FeedView: View {
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { onStage($0) }
                 .overlay(alignment: .bottom) {
                     VStack(spacing: 0) {
-                        burstButton
+                        burstButton.animation(.snappy(duration: 0.28), value: model.burst == nil)
                         albumReceipt
                     }
                 }
@@ -173,27 +175,40 @@ struct FeedView: View {
 
     // MARK: - 아래
 
-    /// 이어 찍은 사진일 때만 보인다. 누르기 전에는 다른 사진과 똑같이 한 장씩 넘어간다.
+    /// 이어 찍은 사진일 때만 보인다. 몇 장이 있는지 바로 보이도록 실제 사진을 겹쳐 놓는다. 누르기 전에는 다른 사진과 똑같이 한 장씩 넘어간다.
     @ViewBuilder
     private var burstButton: some View {
         if let burst = model.burst {
             Button { openGrid(burst) } label: {
-                HStack(spacing: 7) {
-                    Image(systemName: "photo.stack").font(.footnote.weight(.semibold))
-                    Text(Tally(burst.shots).total).font(.subheadline.weight(.semibold).monospacedDigit())
+                HStack(spacing: 11) {
+                    HStack(spacing: -20) {
+                        ForEach(Array(burst.shots.prefix(3).enumerated()), id: \.element.id) { place, shot in
+                            ShotImage(id: shot.id, size: .strip, fill: true)
+                                .frame(width: 44, height: 44)
+                                .clipShape(.rect(cornerRadius: 9))
+                                .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(.white, lineWidth: 1.5) }
+                                .zIndex(Double(-place))
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("home.lookAlikes").font(.caption.weight(.medium)).opacity(0.8)
+                        Text(Tally(burst.shots).total).font(.headline.monospacedDigit()).contentTransition(.numericText(countsDown: true))
+                    }
                 }
                 .foregroundStyle(.white)
-                .padding(.horizontal, 16)
-                .frame(height: 44)
-                .contentShape(Capsule())
+                .padding(.leading, 9)
+                .padding(.trailing, 20)
+                .frame(height: 62)
+                .contentShape(.rect(cornerRadius: 20))
             }
             .buttonStyle(.plain)
-            .glassEffect(.regular.interactive(), in: Capsule())
+            .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 20))
             .padding(.bottom, 8)
+            .transition(.scale(scale: 0.85, anchor: .bottom).combined(with: .opacity))
         }
     }
 
-    /// 정리하는 동안 접힌 메뉴. 홈과 휴지통은 메뉴에 있던 자리 그대로 두 끝에 남는다.
+    /// 정리하는 동안 접힌 메뉴. 고르던 탭과 휴지통이 두 끝에 남는다.
     private var footer: some View {
         ZStack {
             UndoButton {
@@ -203,7 +218,7 @@ struct FeedView: View {
             .opacity(model.decisions.lastChange == nil ? 0 : 1)
             .disabled(model.decisions.lastChange == nil)
             HStack {
-                corner("tab.home", "house.fill", action: home)
+                corner(isFromHome ? "tab.home" : "tab.deck", isFromHome ? "house.fill" : "rectangle.stack.fill", action: leave)
                 Spacer()
                 corner("tab.trash", "trash.fill", action: openTrash)
                     .overlay(alignment: .topTrailing) {

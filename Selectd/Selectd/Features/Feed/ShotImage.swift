@@ -7,6 +7,7 @@ struct ShotImage: View {
     var fill = false
     /// 앞 사진 뒤에 미리 그려 둘 때는 false. 가려진 사진은 본 것으로 치지 않는다.
     var isShown = true
+    @Environment(\.isCovered) private var isCovered
     @Environment(PhotoLibraryService.self) private var photos
     @State private var loaded: (key: Key, image: UIImage)?
     /// 원하는 크기를 받기 전에 보여 주는 작은 사진
@@ -46,7 +47,7 @@ struct ShotImage: View {
             // 화면에서 사라지면 멈추고 돌아오면 다시 시작하는 일을 SwiftUI에 맡긴다. 요청을 따로 들고 있지 않는다.
             .task(id: key) { await load(key) }
             .onAppear { report(hasPicture) }
-            .onChange(of: Look(id: id, isShown: isShown, hasPicture: hasPicture)) { _, look in report(look.hasPicture) }
+            .onChange(of: Look(id: id, isShown: isShown && !isCovered, hasPicture: hasPicture)) { _, look in report(look.hasPicture) }
             .accessibilityHidden(true)
     }
 
@@ -58,7 +59,7 @@ struct ShotImage: View {
 
     /// 알아보기 어려운 작은 그림과 가려진 그림은 알리지 않는다.
     private func report(_ hasPicture: Bool) {
-        if isShown, size != .strip { photos.seen.show(id, hasPicture: hasPicture) }
+        if isShown, !isCovered, size != .strip { photos.seen.show(id, hasPicture: hasPicture) }
     }
 
     private func picture(_ image: UIImage) -> Image { Image(uiImage: image).resizable() }
@@ -92,6 +93,11 @@ struct ShotImage: View {
             try? await Task.sleep(for: .seconds(1.5))
         }
     }
+}
+
+extension EnvironmentValues {
+    /// 정리 화면이 덮고 있는 홈과 달력. 그 아래에서 뜬 사진은 본 것으로 치지 않는다.
+    @Entry var isCovered = false
 }
 
 extension Shot {

@@ -37,12 +37,8 @@ final class DecisionManager {
     @discardableResult
     func trash(_ photos: [ReviewedPhoto]) -> Bool { set(.trashed, for: photos.map(\.id)) }
 
-    /// 아직 정하지 않은 사진으로 돌린다.
-    @discardableResult
-    func restore(_ ids: [String]) -> Bool { set(nil, for: ids) }
-
     /// 함께 정한 사진은 실행 취소도 한 번에 한다. 저장하지 못하면 아무것도 바꾸지 않고 false를 돌려준다.
-    private func set(_ decision: PhotoDecision?, for ids: [String]) -> Bool {
+    private func set(_ decision: PhotoDecision, for ids: [String]) -> Bool {
         guard ready() else { return false }
         let changed = ids.filter { state.decisions[$0] != decision }.map { Mark(id: $0, decision: decision) }
         return changed.isEmpty || commit(.set(changed))

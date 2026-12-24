@@ -110,19 +110,20 @@ struct RollGridView: View {
 
     @ToolbarContentBuilder
     private func toolbar(_ shots: [Shot]) -> some ToolbarContent {
+        let all = selection.count == shots.count
+        let selectAll = Button(all ? "trash.deselectAll" : "trash.selectAll") { selection = all ? [] : Set(shots.map(\.id)) }
         ToolbarItem(placement: .topBarLeading) {
             if selecting, burst == nil {
-                Button("common.cancel", action: finish)
+                selectAll
             } else if let close {
                 Button("common.close", systemImage: "xmark", action: close)
             }
         }
         ToolbarItem(placement: .topBarTrailing) {
-            if selecting {
-                let all = selection.count == shots.count
-                Button(all ? "trash.deselectAll" : "trash.selectAll") {
-                    selection = all ? [] : Set(shots.map(\.id))
-                }
+            if burst != nil {
+                selectAll
+            } else if selecting {
+                Button("common.cancel", action: finish)
             } else {
                 Button("common.select") { selecting = true }
             }
@@ -136,7 +137,7 @@ struct RollGridView: View {
                 withAnimation(.snappy(duration: 0.3)) { _ = roll.id == model.rollID ? model.undo() : model.decisions.undo() }
                 self.decided = nil
             }
-        }, decide: decide)
+        }, delete: delete)
     }
 
     private func toggle(_ id: String) {
@@ -144,12 +145,12 @@ struct RollGridView: View {
         Haptic.check.play()
     }
 
-    private func decide(_ decision: PhotoDecision) {
+    private func delete() {
         let before = model.decisions.revision
-        let done = withAnimation(.snappy(duration: 0.3)) { model.decide(shots.map(\.id).filter(selection.contains), decision) }
+        let done = withAnimation(.snappy(duration: 0.3)) { model.trash(picked: shots.map(\.id).filter(selection.contains)) }
         guard !done.isEmpty else { return }
         decided = model.decisions.revision == before ? nil : model.decisions.revision
-        (decision == .trashed ? Haptic.drop : .check).play()
+        Haptic.drop.play()
         // 빈칸으로 보여 버리지 못한 사진은 고른 채로 남긴다.
         selection.subtract(done)
         if selection.isEmpty { finish() }
@@ -165,13 +166,20 @@ struct RollGridView: View {
 struct PickActions: View {
     let isPicking: Bool
     let undo: (() -> Void)?
-    let decide: (PhotoDecision) -> Void
+    let delete: () -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
+        ZStack {
             if isPicking {
-                action("common.delete", "trash.fill", tint: .red) { decide(.trashed) }
-                action("library.keep", "checkmark", tint: nil) { decide(.kept) }
+                Button(action: delete) {
+                    Label("common.delete", systemImage: "trash.fill")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 132, height: 54)
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.tint(.red).interactive(), in: Capsule())
             } else if let undo {
                 UndoButton(action: undo)
             }
@@ -179,18 +187,6 @@ struct PickActions: View {
         .frame(maxWidth: .infinity)
         .frame(height: 68)
         .animation(.snappy(duration: 0.2), value: isPicking)
-    }
-
-    private func action(_ title: LocalizedStringKey, _ symbol: String, tint: Color?, perform: @escaping () -> Void) -> some View {
-        Button(action: perform) {
-            Label(title, systemImage: symbol)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(tint == nil ? Color.primary : .white)
-                .frame(width: 132, height: 54)
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .glassEffect(.regular.tint(tint).interactive(), in: Capsule())
     }
 }
 

@@ -80,20 +80,21 @@ struct LibraryTests {
         #expect(photos.cached(id, .full)?.exact == true)
     }
 
-    @Test("앞 사진 뒤에 미리 그려 둔 사진은 앞으로 나오기 전까지 버릴 수 없다", .enabled(if: hasAccess))
-    func hiddenPhotoIsNotSeen() async throws {
+    @Test("앞 사진 뒤나 정리 화면 아래에 가려진 사진은 드러나기 전까지 버릴 수 없다", .enabled(if: hasAccess), arguments: [false, true])
+    func hiddenPhotoIsNotSeen(isCovered: Bool) async throws {
         let photos = PhotoLibraryService()
         await photos.load()
         let id = try #require(photos.assets.values.first { $0.mediaType == .image }?.localIdentifier)
         let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene)
-        let host = UIHostingController(rootView: ShotImage(id: id, size: .cell, isShown: false).environment(photos))
+        let view = { ShotImage(id: id, size: .cell, isShown: $0).environment(\.isCovered, $1).environment(photos) }
+        let host = UIHostingController(rootView: view(isCovered, isCovered))
         window.rootViewController = host
         window.isHidden = false
         for _ in 0..<40 where photos.cached(id, .cell)?.exact != true { try await Task.sleep(for: .milliseconds(100)) }
         #expect(photos.cached(id, .cell)?.exact == true)
         #expect(photos.seen.photo(id) == nil)
-        host.rootView = ShotImage(id: id, size: .cell, isShown: true).environment(photos)
+        host.rootView = view(true, false)
         for _ in 0..<40 where photos.seen.photo(id) == nil { try await Task.sleep(for: .milliseconds(50)) }
         #expect(photos.seen.photo(id) != nil)
     }

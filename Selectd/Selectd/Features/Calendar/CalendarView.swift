@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 홈에서 여는 달력. 정리한 날은 색이 돌아온다.
+/// 정리 탭의 첫 화면. 날짜를 고르거나 아래에서 하던 묶음을 이어 간다. 정리한 날은 색이 돌아온다.
 struct CalendarView: View {
     let model: FeedModel
     let open: (_ roll: String, _ shot: String?, _ from: CGRect) -> Void
@@ -43,8 +43,13 @@ struct CalendarView: View {
         .scrollPosition($position, anchor: .center)
         .scrollEdgeEffectStyle(.hard, for: .top)
         .onChange(of: model.index.days) { _, _ in months = Self.months(model.index) }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let next = model.upNext {
+                NextBar(roll: next.roll, shot: next.shot, left: model.remaining(in: next.roll)) { open(next.roll.id, next.shot.id, $0) }
+            }
+        }
         .background(Color.canvas)
-        .navigationTitle("calendar.title")
+        .navigationTitle("tab.deck")
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -70,6 +75,43 @@ struct CalendarView: View {
             }
             return Month(id: Self.id(of: day, calendar: calendar), start: span.start, days: weeks.flatMap { $0 })
         }
+    }
+}
+
+/// 음악 앱의 재생 막대처럼 메뉴 위에 붙는 다음 차례. 하던 묶음이 있으면 보던 사진부터 이어진다.
+private struct NextBar: View {
+    let roll: Roll
+    let shot: Shot
+    let left: Int
+    let open: (CGRect) -> Void
+    @Environment(PhotoLibraryService.self) private var photos
+    @Environment(PlaceNames.self) private var names
+    @State private var frame = CGRect.zero
+
+    var body: some View {
+        Button { open(frame) } label: {
+            HStack(spacing: 12) {
+                ShotImage(id: shot.id, size: .strip, fill: true)
+                    .frame(width: 46, height: 46)
+                    .clipShape(.rect(cornerRadius: 9))
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(rollTitle(roll, in: photos.index, names: names)).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Text(Tally(left, of: roll.shots).left).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
+            }
+            .padding(.leading, 9)
+            .padding(.trailing, 18)
+            .frame(height: 64)
+            .contentShape(.rect(cornerRadius: 20))
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 20))
+        .padding(.horizontal, 14)
+        .padding(.bottom, 8)
+        .accessibilityElement(children: .combine)
     }
 }
 

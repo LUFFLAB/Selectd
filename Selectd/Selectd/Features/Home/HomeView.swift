@@ -7,6 +7,7 @@ struct HomeView: View {
     let active: Bool
     let open: (_ roll: String, _ shot: String?, _ from: CGRect) -> Void
     let go: (MainView.Route) -> Void
+    let openCalendar: () -> Void
 
     @Environment(PhotoLibraryService.self) private var photos
     @Environment(DecisionManager.self) private var decisions
@@ -46,7 +47,7 @@ struct HomeView: View {
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Button("calendar.title", systemImage: "calendar") { go(.calendar) }
+                Button("calendar.title", systemImage: "calendar", action: openCalendar)
             }
         }
         .navigationBarTitleDisplayMode(.inline)

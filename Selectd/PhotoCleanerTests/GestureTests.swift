@@ -60,23 +60,6 @@ struct GestureTests {
         }
     }
 
-    @Test("휴지통에서 고른 사진이 하나라도 사라지면 남은 사진도, 전체도 지우지 않고 다시 고르게 한다")
-    func trashPickLost() {
-        var pick = TrashPick.everything
-        #expect(pick.targets(in: ["a", "b", "c"]) == ["a", "b", "c"])
-        pick.toggle("a")
-        pick.toggle("b")
-        pick.update(items: ["a", "b", "c", "d"])
-        #expect(pick.targets(in: ["a", "b", "c", "d"]) == ["a", "b"])
-        pick.update(items: ["b", "c", "d"])
-        #expect(pick == .lost)
-        #expect(pick.targets(in: ["b", "c", "d"]).isEmpty)
-        pick.update(items: ["b", "c", "d"])
-        #expect(pick == .lost)
-        pick.toggle("c")
-        #expect(pick.targets(in: ["b", "c", "d"]) == ["c"])
-    }
-
     @Test("쓸던 손가락을 되돌리면 표시도 되돌리고, 표시된 컷에서 시작하면 지운다")
     func sweep() {
         let ids = ["a", "b", "c", "d", "e"]

@@ -16,7 +16,7 @@
 |---|---|
 | 넘긴 사진은 남긴다. 왼쪽으로 밀었거나 격자에서 직접 고른 사진만 버린다. 이전 사진을 보는 것만으로는 결정이 바뀌지 않는다. | [FeedModel](Selectd/Selectd/Features/Feed/FeedModel.swift)의 `pass`, `trash`, [FeedTests](Selectd/PhotoCleanerTests/FeedTests.swift)의 `previousKeepsDecision`, `undoTrash`, `gridDecision` |
 | 정리 화면은 언제나 한 장이다. 이어 찍은 사진은 사용자가 열 때만 펼치고, 이미 남긴 컷은 섞지 않는다. | [FeedModel](Selectd/Selectd/Features/Feed/FeedModel.swift)의 `burst`, [FeedTests](Selectd/PhotoCleanerTests/FeedTests.swift)의 `burstsOneByOne`, `burstWithoutKept`, `burstSelection`, `burstKinds` |
-| 정한 사진은 다시 켜도 나오지 않고 보던 사진부터 이어진다. 정리 탭은 하던 자리나 남은 사진이 있는 날을 연다. 홈에서 고른 묶음은 끝나면 홈으로 돌아가고 다른 묶음으로 튀지 않는다. | [FeedTests](Selectd/PhotoCleanerTests/FeedTests.swift)의 `resume`, `resumeBurst`, `upNext`, `paused`, `bundleEnds`, `bundlesStayApart`, `bundleVanishes`, [DecisionTests](Selectd/PhotoCleanerTests/DecisionTests.swift)의 `relaunch` |
+| 정한 사진은 다시 켜도 나오지 않고 보던 사진부터 이어진다. 정리 탭은 날짜를 고르는 화면이고 하던 자리나 남은 사진이 있는 날을 아래 막대로 권한다. 홈에서 고른 묶음은 끝나면 홈으로 돌아가고 다른 묶음으로 튀지 않는다. | [FeedTests](Selectd/PhotoCleanerTests/FeedTests.swift)의 `resume`, `resumeBurst`, `upNext`, `paused`, `bundleEnds`, `bundlesStayApart`, `bundleVanishes`, [DecisionTests](Selectd/PhotoCleanerTests/DecisionTests.swift)의 `relaunch` |
 | 정리하는 사이 사진이 늘거나 줄어 여행이 나뉘어도 보던 사진부터 이어진다. | [FeedModel](Selectd/Selectd/Features/Feed/FeedModel.swift)의 `follow`, [FeedTests](Selectd/PhotoCleanerTests/FeedTests.swift)의 `tripSplits`, `tripSplitsWhileClosed`, `tripRemainderIsSmall`, `tripSplitsBehind` |
 | 저장에 성공한 뒤에만 다음으로 넘어간다. 기록을 읽거나 줄이지 못해도 앞선 결정을 잃지 않는다. | [DecisionManager](Selectd/Selectd/Core/Services/DecisionManager.swift)의 `ready`와 `commit`이 Bool을 돌려준다. [FeedTests](Selectd/PhotoCleanerTests/FeedTests.swift)의 `failedWrite`, [DecisionTests](Selectd/PhotoCleanerTests/DecisionTests.swift)의 `tornWrite`, `failedCompaction` |
 | 왼쪽으로 밀면 버리고 오른쪽으로 밀면 남긴다. 위아래로 치우친 손짓으로는 아무것도 정하지 않는다. | [SwipeMotion](Selectd/Selectd/Features/Feed/SwipeMotion.swift), [GestureTests](Selectd/PhotoCleanerTests/GestureTests.swift)의 `directions`, `flicks`, `moves`, `tilt` |
@@ -30,7 +30,7 @@
 | 동영상만 모은 묶음은 「장」이 아니라 「개」로 센다. | 단위는 [Tally](Selectd/Selectd/App/Tally.swift)에서만 붙인다. [FeedTests](Selectd/PhotoCleanerTests/FeedTests.swift)의 `tallyUnits` |
 | 펼친 사진은 30장까지 스크롤 없이 한 화면에 들어간다. | [SheetLayout](Selectd/Selectd/Features/Feed/SheetLayout.swift), [GestureTests](Selectd/PhotoCleanerTests/GestureTests.swift), [RollTests](Selectd/PhotoCleanerTests/RollTests.swift) |
 | 원본은 휴지통에서 확인한 사진만 지운다. 하나라도 찾을 수 없으면 아무것도 지우지 않는다. | [TrashManager](Selectd/Selectd/Core/Services/TrashManager.swift), [LibraryTests](Selectd/PhotoCleanerTests/LibraryTests.swift)의 `refuseStaleDeletion` |
-| 휴지통에서 고른 사진이 하나라도 사라지면 남은 사진도, 전체도 지우지 않고 다시 고르게 한다. | [TrashPick](Selectd/Selectd/Features/Trash/TrashPick.swift)의 `update`, [GestureTests](Selectd/PhotoCleanerTests/GestureTests.swift)의 `trashPickLost` |
+| 휴지통은 직접 고른 사진만 지운다. 고르기 전에는 삭제 버튼이 없고, 고른 사진이 하나라도 사라지면 선택을 모두 푼다. | [TrashView](Selectd/Selectd/Features/Trash/TrashView.swift)에는 고른 사진을 지우는 버튼 하나만 있다. 거절 목록의 `selectd-trash-preselected`가 전부 고른 상태로 시작하던 예전 방식을 찾는다. |
 | 시작 버튼, 중복 설명, 나머지를 한꺼번에 지우는 문구를 되살리지 않는다. | [문구 검사](scripts/check_ui_copy.py)가 파일 위치와 수정 방법을 표시한다. 처음 보는 표현과 화면 구성은 직접 검토한다. |
 | 사용자가 거절한 문구와 화면 구성은 다시 넣지 않는다. | LUFFLAB 작업 공간의 `docs/rejected-copy.json`이 원본이고 [사본](scripts/rejected_copy.json)을 CI에서도 검사한다. 거절당하면 원본에 `selectd-` 규칙을 더하고 `python3 scripts/check_ui_copy.py --sync`를 실행한다. 원본과 사본이 다르면 검사가 실패한다. |
 | 수와 단위, 원본 삭제, 사진 요청은 정해 둔 파일에서만 한다. | [문구 검사](scripts/check_ui_copy.py)의 `OWNERS` |

@@ -73,7 +73,6 @@ struct DecisionTests {
         let manager = box.open()
         manager.keep(["a"])
         manager.keep(["a"])
-        manager.restore(["never"])
         #expect(manager.state.history.count == 1)
     }
 
@@ -87,8 +86,8 @@ struct DecisionTests {
         #expect(manager.decisions == ["kept/L0/001": .kept, "trashed/L0/001": .trashed])
         #expect(manager.lastChange == nil)
         #expect(box.defaults.data(forKey: DecisionManager.legacyKey) == data)
-        manager.restore(["trashed/L0/001"])
-        #expect(box.open().decisions == ["kept/L0/001": .kept])
+        manager.keep(["trashed/L0/001"])
+        #expect(box.open().trashedIDs.isEmpty)
     }
 
     @Test("예전 기록을 읽지 못하면 알리고 원래 값을 남겨 둔 채 새 결정은 저장한다")

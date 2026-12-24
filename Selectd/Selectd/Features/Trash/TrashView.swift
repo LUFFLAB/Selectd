@@ -6,46 +6,40 @@ struct TrashView: View {
     @Environment(PhotoLibraryService.self) private var photos
     @Environment(DecisionManager.self) private var decisions
     @Environment(TrashManager.self) private var trash
-    @State private var pick = TrashPick.everything
+    @State private var selecting = false
+    @State private var selection: Set<String> = []
     @State private var error: String?
     @State private var items: [Shot] = []
+    @State private var width: CGFloat = 0
+
+    private static let gap: CGFloat = 2
+    private static let columns = 3
 
     private func gather() {
         items = decisions.trashed(in: photos.assets).compactMap { photos.assets[$0].map(Shot.init) }
             .sorted { ($0.date ?? .distantPast, $0.id) > ($1.date ?? .distantPast, $1.id) }
-        pick.update(items: items.map(\.id))
+        // 고른 사진이 하나라도 사라지면 남은 사진만 지우지 않고 다시 고르게 한다.
+        if !selection.isSubset(of: items.map(\.id)) { selection = [] }
+        if items.isEmpty { selecting = false }
     }
 
     var body: some View {
-        let targets = pick.targets(in: items.map(\.id))
         NavigationStack {
             Group {
                 if items.isEmpty {
                     ContentUnavailableView("trash.empty", systemImage: "trash")
                 } else {
-                    ScrollView {
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 3), spacing: 2) {
-                            ForEach(items) { shot in cell(shot) }
-                        }
-                    }
+                    grid
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .background(Color.canvas)
             .navigationTitle("tab.trash")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if !items.isEmpty {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        let all = pick.ids.count == items.count
-                        Button(all ? "trash.deselectAll" : "trash.selectAll") {
-                            pick = all ? .everything : .some(Set(items.map(\.id)))
-                        }
-                    }
-                }
-            }
+            .toolbar { if !items.isEmpty { toolbar } }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !targets.isEmpty { actions(targets) }
+                if !selection.isEmpty { deleteButton }
             }
             .disabled(trash.isDeleting)
             .overlay { if trash.isDeleting { ProgressView() } }
@@ -56,36 +50,58 @@ struct TrashView: View {
         .onChange(of: photos.loads) { gather() }
     }
 
-    private func actions(_ targets: [String]) -> some View {
-        HStack(spacing: 10) {
-            Button {
-                // 저장하지 못했다면 고른 사진을 그대로 둔다.
-                guard withAnimation(.snappy, { decisions.restore(targets) }) else { return }
-                pick = .everything
-                Haptic.undo.play()
-            } label: {
-                Text(pick == .everything ? String(localized: "trash.restoreAll") : String(format: String(localized: "trash.restoreCount"), targets.count))
-                    .padding(.horizontal, 18).frame(height: 48).contentShape(Capsule())
+    private var grid: some View {
+        let side = max(1, (width - Self.gap * CGFloat(Self.columns - 1)) / CGFloat(Self.columns))
+        return ScrollView {
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(side), spacing: Self.gap), count: Self.columns), alignment: .leading, spacing: Self.gap) {
+                ForEach(items) { shot in cell(shot).frame(width: side, height: side) }
             }
-            .glassEffect(.regular.interactive(), in: Capsule())
-            Button { delete(targets) } label: {
-                Text(pick == .everything ? String(format: String(localized: "trash.deleteAll"), targets.count)
-                    : String(format: String(localized: "trash.deleteCount"), targets.count))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 22).frame(height: 48).contentShape(Capsule())
+            .gesture(PhotoRangeGesture(ids: items.map(\.id), pitch: side + Self.gap, rowPitch: side + Self.gap, columns: Self.columns, selection: Binding(
+                get: { selection },
+                set: { value in
+                    guard value != selection else { return }
+                    selection = value
+                    if !value.isEmpty { selecting = true }
+                    Haptic.check.play()
+                }
+            )))
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        if selecting {
+            ToolbarItem(placement: .topBarLeading) {
+                let all = selection.count == items.count
+                Button(all ? "trash.deselectAll" : "trash.selectAll") { selection = all ? [] : Set(items.map(\.id)) }
             }
-            .glassEffect(.regular.tint(.red).interactive(), in: Capsule())
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Button(selecting ? "common.cancel" : "common.select") {
+                selecting.toggle()
+                selection = []
+            }
+        }
+    }
+
+    private var deleteButton: some View {
+        Button { delete(items.map(\.id).filter(selection.contains)) } label: {
+            Text(String(format: String(localized: "trash.deleteCount"), selection.count))
+                .font(.body.weight(.semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 28).frame(height: 50).contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .font(.subheadline.weight(.semibold))
+        .glassEffect(.regular.tint(.red).interactive(), in: Capsule())
         .frame(maxWidth: .infinity)
-        .frame(height: 64)
+        .frame(height: 66)
     }
 
     private func cell(_ shot: Shot) -> some View {
-        let on = pick.ids.contains(shot.id)
+        let on = selection.contains(shot.id)
         return Button {
-            pick.toggle(shot.id)
+            if selection.remove(shot.id) == nil { selection.insert(shot.id) }
+            selecting = true
             Haptic.check.play()
         } label: {
             Color.clear.aspectRatio(1, contentMode: .fit)
@@ -106,7 +122,8 @@ struct TrashView: View {
             do {
                 // iOS가 사진 수를 보여 주며 한 번 더 확인한다. 취소하면 휴지통은 그대로다.
                 try await trash.deleteFromLibrary(ids)
-                pick = .everything
+                selecting = false
+                selection = []
                 // 보관함을 다시 읽은 뒤에 기록을 지워, 지운 사진이 남은 사진으로 잠깐 되살아나지 않게 한다.
                 await photos.load()
                 decisions.forget(ids)

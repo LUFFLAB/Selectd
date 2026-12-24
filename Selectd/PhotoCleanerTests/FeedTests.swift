@@ -92,7 +92,7 @@ struct FeedTests {
         #expect(model.burst?.shots.count == 5)
         model.pass()
         #expect(model.burst?.shots.map(\.id) == ["b1", "b2", "b3", "b4"])
-        model.decide(model.burst!.shots.map(\.id), .trashed)
+        model.trash(picked: model.burst!.shots.map(\.id))
         #expect(model.decisions.decision(for: "b0") == .kept)
         #expect(model.current?.id == "s0")
     }
@@ -111,7 +111,7 @@ struct FeedTests {
     func burstSelection() {
         let model = feed(RollIndex(burst(30) + singles(1, from: 600)))
         let picked = (0..<27).map { "b\($0)" }
-        model.decide(picked, .trashed)
+        model.trash(picked: picked)
         #expect(model.decisions.trashedIDs == Set(picked))
         #expect(model.current?.id == "b27")
         #expect(model.burst?.shots.count == 3)
@@ -119,7 +119,7 @@ struct FeedTests {
         model.undo()
         #expect(model.decisions.trashedIDs.isEmpty)
         #expect(model.burst?.shots.count == 30)
-        model.decide((0..<30).map { "b\($0)" }, .kept)
+        for _ in 0..<30 { model.pass() }
         #expect(model.current?.id == "s0")
     }
 
@@ -134,7 +134,7 @@ struct FeedTests {
     @Test("격자에서 고른 사진만 버리고 보던 사진이 사라지면 남은 사진으로 옮긴다")
     func gridDecision() {
         let model = feed(RollIndex(singles(200)))
-        model.decide((0..<150).map { "s\($0)" }, .trashed)
+        model.trash(picked: (0..<150).map { "s\($0)" })
         #expect(model.decisions.trashedIDs.count == 150)
         #expect(model.current?.id == "s150")
         model.undo()
@@ -242,11 +242,13 @@ struct FeedTests {
         #expect(model.isFinished)
     }
 
-    @Test("휴지통에서 되살린 일을 취소해도 볼 수 없는 장면으로 가지 않는다")
-    func undoRestore() {
-        let model = feed(RollIndex(singles(4)))
-        model.trash()
-        model.decisions.restore(["s0"])
+    @Test("예전 버전의 휴지통에서 되살린 일을 취소해도 볼 수 없는 장면으로 가지 않는다")
+    func undoRestore() throws {
+        let index = RollIndex(singles(4))
+        feed(index).trash()
+        try DecisionLog(url: box.url).append(.set([Mark(id: "s0", decision: nil)]))
+        let model = feed(index)
+        #expect(model.current?.id == "s1")
         model.undo()
         #expect(model.decisions.trashedIDs == ["s0"])
         #expect(model.current?.id == "s1")
@@ -349,7 +351,7 @@ struct FeedTests {
         #expect(second.paused?.roll.id == Roll.screenshotsID)
         #expect(second.paused?.shot.id == "screen1")
         // 다른 화면에서 몇 장 골라도 하던 자리는 그대로다.
-        second.decide(["s0", "s1"], .trashed)
+        second.trash(picked: ["s0", "s1"])
         #expect(second.paused?.shot.id == "screen1")
         second.pass()
         second.pass()
@@ -396,8 +398,9 @@ struct FeedTests {
         model.update(RollIndex(singles(3) + [screens[0]]))
         #expect(model.isFinished)
         #expect(model.finishes == 1)
-        // 넘기기를 다시 열면 남은 날부터 보여 준다.
-        model.resume()
+        // 정리 탭에서는 남은 날을 이어서 권한다.
+        #expect(model.upNext?.shot.id == "s0")
+        model.open(model.upNext!.roll.id)
         #expect(model.current?.id == "s0")
     }
 
@@ -520,9 +523,9 @@ struct FeedTests {
         model.update(RollIndex(singles(4)))
         seen.show("s0", hasPicture: true)
         seen.show("s1", hasPicture: false)
-        #expect(model.decide(["s0", "s1", "s2", "s3"], .trashed) == ["s0", "s2", "s3"])
+        #expect(model.trash(picked: ["s0", "s1", "s2", "s3"]) == ["s0", "s2", "s3"])
         #expect(model.decisions.decision(for: "s1") == nil)
         seen.show("s1", hasPicture: true)
-        #expect(model.decide(["s1"], .trashed) == ["s1"])
+        #expect(model.trash(picked: ["s1"]) == ["s1"])
     }
 }

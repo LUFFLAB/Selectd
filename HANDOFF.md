@@ -7,7 +7,7 @@
 1. 저장소 루트에서 `git status -sb`를 확인한다. 새 화면은 `6d1cb03` 다음 커밋부터 들어 있다. 원격 main만 열면 이전 화면이 나온다.
 2. [작업 기준](AGENTS.md)을 읽고 `python3 scripts/check.py`를 실행한다. 새 시뮬레이터에서 문구와 앱 테스트를 검사한 뒤 그 기기만 정리한다.
 3. `open Selectd/Selectd.xcodeproj`로 열어 **PhotoCleaner** 스킴을 실행한다. 직접 볼 때는 연달아 찍은 사진과 영상이 든 테스트 보관함을 쓴다.
-4. 홈의 「최근」에서 하루를 눌러 연다. 세 장을 탭하고 네 번째를 왼쪽으로 민 뒤 왼쪽 아래 홈 버튼으로 나간다. 앱을 껐다 켜고 정리 탭을 누르면 **다섯 번째 사진부터 이어져야 한다.** 버린 사진은 오른쪽 아래 휴지통에서 확인한다.
+4. 홈의 「최근」에서 하루를 눌러 연다. 세 장을 탭하고 네 번째를 왼쪽으로 민 뒤 왼쪽 아래 홈 버튼으로 나간다. 앱을 껐다 켜고 정리 탭의 아래 막대를 누르면 **다섯 번째 사진부터 이어져야 한다.** 버린 사진은 오른쪽 아래 휴지통에서 확인한다.
 
 ## 사용자가 원한 경험
 
@@ -21,9 +21,11 @@
 | 여행, 장소 | 처음부터 끝까지 고르게 고른 사진 세 장, 아는 이름, 시기. 지도에 핀을 놓은 방식은 겹쳐서 알아볼 수 없어 뺐다. |
 | 연도, 최근 | 지난해까지의 연도와 최근 날짜 여섯 개 |
 
-아래 메뉴는 홈, 정리, 설정이고 휴지통은 오른쪽에 떨어져 있다. 달력은 홈 오른쪽 위에서 연다.
+아래 메뉴는 홈, 정리, 설정이고 휴지통은 오른쪽에 떨어져 있다.
 
-**정리 화면은 언제나 한 장이고 손짓의 뜻이 바뀌지 않는다.** 정리하는 동안에는 아래 메뉴가 접혀 왼쪽 홈, 가운데 되돌리기, 오른쪽 휴지통만 남는다.
+정리 탭은 언제나 달력을 연다. 하던 묶음이 있으면 음악 앱의 재생 막대처럼 메뉴 위에 붙고, 없으면 다음에 정리할 날이 붙는다. 홈 오른쪽 위의 달력 버튼도 같은 화면으로 간다. 휴지통은 사진 앱처럼 「선택」을 누르거나 옆으로 쓸어 고르고, 고른 뒤에만 「20개 삭제」가 나온다.
+
+**정리 화면은 언제나 한 장이고 손짓의 뜻이 바뀌지 않는다.** 정리하는 동안에는 아래 메뉴가 접혀 왼쪽에 고르던 탭(홈 또는 정리), 가운데 되돌리기, 오른쪽 휴지통만 남는다. 왼쪽 버튼을 누르면 고르던 화면으로 돌아간다.
 
 | 조작 | 현재 결과 |
 |---|---|
@@ -32,8 +34,8 @@
 | 왼쪽 탭(화면 너비의 28%) | 이전 사진으로 간다. 결정은 그대로다. |
 | 위아래로 밀기 | 아무 일도 하지 않고 제자리로 돌아온다. |
 | 누르고 있기 | 손가락 아래를 확대한다. 영상은 누르는 동안 멈춘다. |
-| 겹친 사진 아이콘과 장수 | 12초 안에 이어 찍은 사진 가운데 아직 정하지 않은 것만 펼친다. |
-| 격자에서 탭 / 쓸기 | 한 장 / 여러 장을 체크한다. 골랐을 때만 가운데 아래에 삭제와 남기기가 나온다. |
+| 겹친 사진과 「비슷한 사진 3장」 | 12초 안에 이어 찍은 사진 가운데 아직 정하지 않은 것만 펼친다. |
+| 격자에서 탭 / 쓸기 | 한 장 / 여러 장을 체크한다. 골랐을 때만 가운데 아래에 삭제가 나온다. 고르지 않은 사진은 그대로 남는다. |
 | 오므리기, 왼쪽 위 격자 버튼 | 보던 묶음의 격자를 연다. |
 | 비슷한 사진에서 길게 누르기 | 초점을 볼 수 있게 크게 보여 준다. |
 
@@ -58,7 +60,7 @@
 | 결정 저장 | [DecisionLog](Selectd/Selectd/Core/Services/DecisionLog.swift)가 조작마다 한 줄씩 덧붙이고 [DecisionManager](Selectd/Selectd/Core/Services/DecisionManager.swift)가 읽는다. 예전 UserDefaults의 `photo_decisions`는 처음 한 번 옮기고 지우지 않는다. |
 | 사진과 영상 읽기 | [PhotoLibraryService](Selectd/Selectd/Core/Services/PhotoLibraryService.swift), [ShotImage](Selectd/Selectd/Features/Feed/ShotImage.swift), [ClipPlayback](Selectd/Selectd/Features/Clips/ClipPlayback.swift). iCloud에만 있는 사진은 한 장에 0.4초쯤 걸려 앞으로 볼 30장을 가까운 순서대로 세 장씩 받아 둔다. |
 | 격자와 달력 | [RollGridView](Selectd/Selectd/Features/Grid/RollGridView.swift), [CalendarView](Selectd/Selectd/Features/Calendar/CalendarView.swift) |
-| 원본 삭제 | [TrashView](Selectd/Selectd/Features/Trash/TrashView.swift)에서 체크한 사진만, 체크하지 않았으면 전부 되돌리거나 지운다. 체크한 사진이 하나라도 사라지면 다시 고를 때까지 버튼을 숨긴다. [TrashManager](Selectd/Selectd/Core/Services/TrashManager.swift)가 iOS 확인창을 거쳐 삭제를 요청한다. |
+| 원본 삭제 | [TrashView](Selectd/Selectd/Features/Trash/TrashView.swift)에서 체크한 사진만 지운다. 되살리는 버튼은 없다. 지운 사진은 iOS의 최근 삭제된 항목에 30일 동안 남는다. [TrashManager](Selectd/Selectd/Core/Services/TrashManager.swift)가 iOS 확인창을 거쳐 삭제를 요청한다. |
 
 ## 다음에 확인할 순서
 
