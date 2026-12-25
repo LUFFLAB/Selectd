@@ -39,12 +39,10 @@ struct TrashView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .background(Color.canvas)
-            .navigationTitle("tab.trash")
+            .navigationTitle(selection.isEmpty ? String(localized: "tab.trash") : Tally(selection.count, of: items).selected)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { if !items.isEmpty { toolbar } }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !selection.isEmpty { deleteButton }
-            }
+            .toolbarVisibility(selecting ? .hidden : .automatic, for: .tabBar)
             .disabled(trash.isDeleting)
             .overlay { if trash.isDeleting { ProgressView() } }
             .photoError($error)
@@ -102,30 +100,16 @@ struct TrashView: View {
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         if selecting {
-            ToolbarItem(placement: .topBarLeading) {
-                let all = selection.count == items.count
-                Button(all ? "trash.deselectAll" : "trash.selectAll") { selection = all ? [] : Set(items.map(\.id)) }
-            }
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-            Button(selecting ? "common.cancel" : "common.select") {
-                selecting.toggle()
+            let all = selection.count == items.count
+            PickToolbar(isPicking: !selection.isEmpty, isAll: all, cancel: {
+                selecting = false
                 selection = []
+            }, selectAll: { selection = all ? [] : Set(items.map(\.id)) }, delete: { delete(items.map(\.id).filter(selection.contains)) })
+        } else {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("common.select") { selecting = true }
             }
         }
-    }
-
-    private var deleteButton: some View {
-        Button { delete(items.map(\.id).filter(selection.contains)) } label: {
-            Text(String(format: String(localized: "trash.deleteCount"), selection.count))
-                .font(.body.weight(.semibold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 28).frame(height: 50).contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .glassEffect(.regular.tint(.red).interactive(), in: Capsule())
-        .frame(maxWidth: .infinity)
-        .frame(height: 66)
     }
 
     private func label(_ shot: Shot) -> String {

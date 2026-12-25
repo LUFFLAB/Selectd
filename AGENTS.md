@@ -39,6 +39,7 @@
 | 펼친 사진은 30장까지 스크롤 없이 한 화면에 들어간다. | [SheetLayout](Selectd/Selectd/Features/Feed/SheetLayout.swift), [GestureTests](Selectd/PhotoCleanerTests/GestureTests.swift), [RollTests](Selectd/PhotoCleanerTests/RollTests.swift) |
 | 원본은 휴지통에서 확인한 사진만 지운다. 하나라도 찾을 수 없으면 아무것도 지우지 않는다. | [TrashManager](Selectd/Selectd/Core/Services/TrashManager.swift), [LibraryTests](Selectd/PhotoCleanerTests/LibraryTests.swift)의 `refuseStaleDeletion` |
 | 휴지통은 직접 고른 사진만 지운다. 고르기 전에는 삭제 버튼이 없고, 고른 사진이 하나라도 사라지면 선택을 모두 푼다. | [TrashView](Selectd/Selectd/Features/Trash/TrashView.swift)에는 고른 사진을 지우는 버튼 하나만 있다. 거절 목록의 `selectd-trash-preselected`가 전부 고른 상태로 시작하던 예전 방식을 찾는다. |
+| 여러 장을 고르는 화면에서 삭제는 오른쪽 위에만 나온다. 고르는 동안에는 아래 메뉴를 숨겨 휴지통이 두 개로 보이지 않게 한다. | [RollGridView](Selectd/Selectd/Features/Grid/RollGridView.swift)의 `PickToolbar`를 격자, 비슷한 사진, 휴지통이 함께 쓴다. 거절 목록의 `selectd-bottom-delete`가 아래에 뜨던 예전 버튼을 찾는다. 아래 메뉴를 숨기는지는 시뮬레이터에서 본다. |
 | 시작 버튼, 중복 설명, 나머지를 한꺼번에 지우는 문구를 되살리지 않는다. | [문구 검사](scripts/check_ui_copy.py)가 파일 위치와 수정 방법을 표시한다. 처음 보는 표현과 화면 구성은 직접 검토한다. |
 | 사용자가 거절한 문구와 화면 구성은 다시 넣지 않는다. | LUFFLAB 작업 공간의 `docs/rejected-copy.json`이 원본이고 [사본](scripts/rejected-copy.json)을 CI에서도 검사한다. 거절당하면 원본에 `selectd-` 규칙을 더하고 `python3 scripts/check_ui_copy.py --sync`를 실행한다. 원본과 사본이 다르면 검사가 실패한다. |
 | 수와 단위, 원본 삭제, 사진 요청은 정해 둔 파일에서만 한다. | [문구 검사](scripts/check_ui_copy.py)의 `OWNERS` |

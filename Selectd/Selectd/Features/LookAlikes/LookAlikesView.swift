@@ -30,13 +30,20 @@ struct LookAlikesView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            PickActions(isPicking: !selection.isEmpty, undo: decided.flatMap { decided in
-                model.decisions.revision != decided ? nil : {
+            if let decided, model.decisions.revision == decided {
+                UndoBar {
                     withAnimation(.snappy(duration: 0.3)) { _ = model.decisions.undo() }
                     self.decided = nil
                 }
-            }, delete: { delete(Array(selection)) })
+            }
         }
+        .toolbar {
+            if !selection.isEmpty {
+                PickToolbar(isPicking: true, isAll: false, cancel: { selection = [] }, selectAll: nil, delete: { delete(Array(selection)) })
+            }
+        }
+        .navigationBarBackButtonHidden(!selection.isEmpty)
+        .toolbarVisibility(selection.isEmpty ? .automatic : .hidden, for: .tabBar)
         .navigationTitle(selection.isEmpty ? source.title : Tally(selection.count, of: list.groups.flatMap(\.shots)).selected)
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: model.decisions.revision, initial: true) { gather() }

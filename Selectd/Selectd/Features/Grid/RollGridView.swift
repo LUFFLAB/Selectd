@@ -83,13 +83,14 @@ struct RollGridView: View {
                 .onAppear { if burst == nil, let focus { reader.scrollTo(focus, anchor: .center) } }
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { actions }
+        .safeAreaInset(edge: .bottom, spacing: 0) { undoBar }
         .background(Color.canvas)
         .navigationBarBackButtonHidden(selecting)
         .navigationTitle(selection.isEmpty ? rollTitle(roll, in: model.index, names: names) : Tally(selection.count, of: shots).selected)
         .navigationSubtitle(selectedSize)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar(shots) }
+        .toolbarVisibility(selecting ? .hidden : .automatic, for: .tabBar)
         .tint(.primary)
         .onChange(of: shots) { _, left in
             selection.formIntersection(left.map(\.id))
@@ -116,34 +117,29 @@ struct RollGridView: View {
 
     @ToolbarContentBuilder
     private func toolbar(_ shots: [Shot]) -> some ToolbarContent {
-        let all = selection.count == shots.count
-        let selectAll = Button(all ? "trash.deselectAll" : "trash.selectAll") { selection = all ? [] : Set(shots.map(\.id)) }
-        ToolbarItem(placement: .topBarLeading) {
-            if selecting, burst == nil {
-                selectAll
-            } else if let close {
-                Button("common.close", systemImage: "xmark", action: close)
+        if selecting {
+            let all = selection.count == shots.count
+            PickToolbar(isPicking: !selection.isEmpty, isAll: all, cancel: burst == nil ? finish : close ?? leave,
+                        selectAll: { selection = all ? [] : Set(shots.map(\.id)) }, delete: delete)
+        } else {
+            if let close {
+                ToolbarItem(placement: .topBarLeading) { Button("common.close", systemImage: "xmark", action: close) }
             }
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-            if burst != nil {
-                selectAll
-            } else if selecting {
-                Button("common.cancel", action: finish)
-            } else {
+            ToolbarItem(placement: .topBarTrailing) {
                 Button("common.select") { selecting = true }
             }
         }
     }
 
-    private var actions: some View {
-        PickActions(isPicking: !selection.isEmpty, undo: decided.flatMap { decided in
-            model.decisions.revision != decided ? nil : {
+    @ViewBuilder
+    private var undoBar: some View {
+        if let decided, model.decisions.revision == decided {
+            UndoBar {
                 // 홈에서 바로 연 격자에서는 하던 자리를 옮기지 않는다.
                 withAnimation(.snappy(duration: 0.3)) { _ = roll.id == model.rollID ? model.undo() : model.decisions.undo() }
                 self.decided = nil
             }
-        }, delete: delete)
+        }
     }
 
     private func toggle(_ id: String) {
@@ -168,31 +164,38 @@ struct RollGridView: View {
     }
 }
 
-/// 사진을 골랐을 때만 엄지가 닿는 가운데에 나온다. 정한 바로 뒤에는 같은 자리에서 되돌린다.
-struct PickActions: View {
+/// 여러 장을 고르는 동안의 위쪽 버튼. 왼쪽에서 그만두고, 고른 사진이 있을 때만 오른쪽 끝에 지우기가 나온다.
+/// 아래 메뉴의 휴지통과 헷갈리지 않게, 이 버튼을 쓰는 화면은 고르는 동안 아래 메뉴를 숨긴다.
+struct PickToolbar: ToolbarContent {
     let isPicking: Bool
-    let undo: (() -> Void)?
+    let isAll: Bool
+    let cancel: () -> Void
+    /// 묶음마다 전체 선택이 따로 있으면 nil
+    let selectAll: (() -> Void)?
     let delete: () -> Void
 
-    var body: some View {
-        ZStack {
-            if isPicking {
-                Button(action: delete) {
-                    Label("common.delete", systemImage: "trash.fill")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 132, height: 54)
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .glassEffect(.regular.tint(.red).interactive(), in: Capsule())
-            } else if let undo {
-                UndoButton(action: undo)
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) { Button("common.cancel", systemImage: "xmark", action: cancel) }
+        if let selectAll {
+            ToolbarSpacer(.fixed, placement: .topBarLeading)
+            ToolbarItem(placement: .topBarLeading) { Button(isAll ? "trash.deselectAll" : "trash.selectAll", action: selectAll) }
+        }
+        if isPicking {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("common.delete", systemImage: "trash.fill", action: delete)
+                    .buttonStyle(.glassProminent)
+                    .tint(.red)
             }
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: 68)
-        .animation(.snappy(duration: 0.2), value: isPicking)
+    }
+}
+
+/// 여러 장을 지운 바로 뒤에 엄지가 닿는 가운데 아래에서 되돌린다.
+struct UndoBar: View {
+    let action: () -> Void
+
+    var body: some View {
+        UndoButton(action: action).frame(maxWidth: .infinity).frame(height: 68)
     }
 }
 
