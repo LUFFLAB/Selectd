@@ -405,13 +405,13 @@ struct FeedTests {
     }
 
     /// 집에서 찍은 엿새와 여행 한 번. `isSplit`이면 여덟 장 뒤에 집에서 찍은 사진이 끼어 여행이 나뉜다.
-    private func trip(_ count: Int = 20, isSplit: Bool, without gone: String? = nil) -> RollIndex {
+    private func trip(_ count: Int = 20, isSplit: Bool, without gone: String? = nil, extra: [Shot] = []) -> RollIndex {
         let home = Spot(latitude: 37.5446, longitude: 127.0559), away = Spot(latitude: 33.4996, longitude: 126.5312)
         func shot(_ id: String, _ seconds: TimeInterval, _ spot: Spot) -> Shot { Shot(id: id, date: noon.addingTimeInterval(seconds), spot: spot) }
         let days = (0..<6).map { shot("home\($0)", Double($0 - 20) * day, home) }
         let trip = (0..<count).map { shot("t\($0)", Double($0) * 600 - 5 * day, away) }
         let between = isSplit ? [shot("between", 7.5 * 600 - 5 * day, home)] : []
-        return RollIndex((days + trip + between).filter { $0.id != gone })
+        return RollIndex((days + trip + between).filter { $0.id != gone } + extra)
     }
 
     @Test("보던 여행이 둘로 나뉘어도 정리가 끝나지 않고 남은 사진을 이어 간다",
@@ -542,6 +542,74 @@ struct FeedTests {
         #expect(home(model, matches: matches).groups.first?.shots.map(\.id) == ["b1", "b3"])
         model.decisions.keep(["b0", "b1", "b2"])
         #expect(home(model, matches: matches).groups.map(\.id) == [.grid(Roll.videosID), .grid(Roll.screenshotsID)])
+    }
+
+    @Test("닮은 장면과 큰 영상이 확인돼도 홈 카드의 자리는 바뀌지 않는다")
+    func spotlightIdentity() {
+        let shots = burst(3) + [shot("clip", 60, .video), shot("screen", 120, .screenshot)]
+        let model = feed(RollIndex(shots))
+        let before = home(model)
+        #expect(before.spotlights.map(\.id) == [.photos, .videos, .screenshots])
+        #expect(before.groups.map(\.id) == [.scenes(.series), .grid(Roll.videosID), .grid(Roll.screenshotsID)])
+
+        let sizes = ["clip": RollIndex.large]
+        model.update(RollIndex(shots, sizes: sizes))
+        let after = home(model, sizes: sizes, matches: [LookAlikes(ids: ["b0", "b2"])])
+        #expect(after.spotlights.map(\.id) == before.spotlights.map(\.id))
+        #expect(after.groups.map(\.id) == [.scenes(.similar), .grid(Roll.largeID), .grid(Roll.screenshotsID)])
+    }
+
+    @Test("보던 카드가 사라지면 같은 자리나 마지막 카드로 가고, 비면 자리를 잊는다")
+    func spotlightPage() {
+        let video = shot("clip", 60, .video)
+        let screen = shot("screen", 120, .screenshot)
+        let model = feed(RollIndex(burst(3) + [video, screen]))
+        let all = home(model)
+        model.update(RollIndex(burst(3) + [screen]))
+        let two = home(model)
+        #expect(two.page(keeping: .videos, from: all) == .screenshots)
+        model.update(RollIndex([video]))
+        let one = home(model)
+        #expect(one.page(keeping: .screenshots, from: two) == .videos)
+        #expect(all.page(keeping: .videos, from: one) == .videos)
+        #expect(HomePicks().page(keeping: .videos, from: one) == nil)
+        #expect(all.page(keeping: nil, from: HomePicks()) == .photos)
+    }
+
+    @Test("추천 다섯 자리가 차면 여행은 아래에 두고, 자리가 나면 첫 여행만 올린다")
+    func spotlightLimit() throws {
+        let today = burst(20) + [shot("clip", 60, .video), shot("screen", 120, .screenshot)]
+        let past = singles(3, prefix: "past", from: -365 * day)
+        let model = feed(trip(16, isSplit: true, extra: today + past))
+        let anniversary = try #require(model.pastToday.first?.roll.id)
+        let busiest = try #require(model.index.days.first)
+        let trips = model.index.trips.map(\.id)
+        let first = try #require(trips.first)
+        let full = home(model)
+        #expect(full.spotlights.map(\.id) == [.photos, .videos, .screenshots, .roll(anniversary), .roll(busiest)])
+        #expect(full.shelfTrips.map(\.id) == trips)
+        #expect(full.shelfDays.map(\.id) == full.days.dropFirst(2).map(\.id))
+
+        model.decisions.keep(["clip"])
+        let next = home(model)
+        #expect(next.spotlights.map(\.id) == [.photos, .screenshots, .roll(anniversary), .roll(busiest), .roll(first)])
+        #expect(next.shelfTrips.map(\.id) == Array(trips.dropFirst()))
+    }
+
+    @Test("지난해 오늘이 가장 많이 찍은 날이어도 한 번만 권하고, 이어서 정리할 때는 다른 날만 남긴다")
+    func spotlightDays() throws {
+        let ordinary = singles(3) + singles(2, prefix: "old", from: -day)
+        let model = feed(RollIndex(ordinary + singles(20, prefix: "past", from: -365 * day)))
+        let anniversary = try #require(model.pastToday.first?.roll.id)
+        let picks = home(model)
+        #expect(picks.spotlights.map(\.id) == [.roll(anniversary)])
+        #expect(picks.shelfDays.map(\.id) == model.index.days.filter { $0 != anniversary })
+        model.open(anniversary)
+        model.pass()
+        let paused = home(model)
+        #expect(paused.resume?.id == anniversary)
+        #expect(paused.spotlights.isEmpty)
+        #expect(paused.shelfDays.map(\.id) == picks.shelfDays.map(\.id))
     }
 
     @Test("하던 날은 홈에 한 번만 나오고 보던 사진부터 이어진다")

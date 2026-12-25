@@ -11,22 +11,23 @@ struct HomeView: View {
     @Environment(DecisionManager.self) private var decisions
     @Environment(PlaceNames.self) private var names
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var picks = HomePicks()
+    @State private var page: HomePicks.Spotlight.ID?
 
     private static let margin: CGFloat = 18
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
-                if !picks.groups.isEmpty || picks.resume != nil {
-                    VStack(spacing: 10) {
-                        if let resume = picks.resume { resumeRow(resume) }
-                        collections
+                if !picks.spotlights.isEmpty || picks.resume != nil {
+                    VStack(spacing: 16) {
+                        carousel
+                        if let resume = picks.resume { resumeRow(resume).padding(.horizontal, Self.margin) }
                     }
-                    .padding(.horizontal, Self.margin)
                 }
-                shelf("home.dates", picks.days, kind: .day)
-                shelf("home.trips", picks.trips, kind: .album)
+                shelf("home.dates", picks.shelfDays, kind: .day)
+                shelf("home.trips", picks.shelfTrips, kind: .album)
                 shelf("home.places", picks.places, kind: .album)
                 shelf("home.years", picks.years, kind: .year)
             }
@@ -72,79 +73,142 @@ struct HomeView: View {
 
     private func gather() {
         guard active else { return }
-        picks = HomePicks(model: model, names: names, sizes: photos.sizes, matches: photos.lookAlikes)
+        let next = HomePicks(model: model, names: names, sizes: photos.sizes, matches: photos.lookAlikes)
+        page = next.page(keeping: page, from: picks)
+        picks = next
         if model.paused == nil { photos.fetchAhead(picks.openers) }
     }
 
     @ViewBuilder
-    private var collections: some View {
-        let groups = picks.groups
-        if groups.count >= 2 && !typeSize.isAccessibilitySize {
-            HStack(alignment: .top, spacing: 10) {
-                ForEach(groups.prefix(2)) { group in collection(group, compact: false) }
-            }
-            ForEach(groups.dropFirst(2)) { group in collection(group, compact: true) }
-        } else {
-            ForEach(groups) { group in collection(group, compact: true) }
-        }
-    }
-
-    private func collection(_ group: HomePicks.Group, compact: Bool) -> some View {
-        let color: Color = switch group.id {
-        case .scenes: .teal
-        case .grid(Roll.screenshotsID): .orange
-        case .grid: .indigo
-        }
-        return Button { go(group.id) } label: {
-            Group {
-                if compact {
-                    HStack(spacing: 10) {
-                        groupArt(group).frame(width: 82, height: 68)
-                        groupLabel(group)
-                        Spacer(minLength: 0)
-                        chevron
-                    }
-                    .padding(.leading, 6)
-                    .padding(.trailing, 16)
-                } else {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(alignment: .firstTextBaseline, spacing: 3) {
-                            groupLabel(group)
-                            Spacer(minLength: 0)
-                            chevron
+    private var carousel: some View {
+        let cards = picks.spotlights
+        if cards.count > 1 {
+            let ids = cards.map(\.id)
+            VStack(spacing: 10) {
+                ScrollView(.horizontal) {
+                    HStack(spacing: Self.margin) {
+                        ForEach(cards) { card in
+                            spotlight(card)
+                                .containerRelativeFrame(.horizontal) { width, _ in
+                                    width - (typeSize.isAccessibilitySize ? 24 : min(60, width * 0.17))
+                                }
+                                .scrollTransition(.interactive, axis: .horizontal) { [reduceMotion] view, phase in
+                                    view.scaleEffect(y: reduceMotion ? 1 : 1 - 0.05 * abs(phase.value))
+                                }
                         }
-                        .padding(.horizontal, 15)
-                        .padding(.top, 14)
-                        groupArt(group).frame(height: 84)
+                    }
+                    .scrollTargetLayout()
+                }
+                .contentMargins(.horizontal, Self.margin, for: .scrollContent)
+                .scrollIndicators(.hidden)
+                .scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
+                .scrollPosition(id: $page, anchor: .leading)
+                HStack(spacing: 5) {
+                    ForEach(ids, id: \.self) { id in
+                        let active = (page ?? ids.first) == id
+                        Capsule().fill(.primary.opacity(active ? 0.9 : 0.15)).frame(width: active ? 16 : 6, height: 6)
                     }
                 }
+                .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: page)
+                .accessibilityHidden(true)
             }
-            .frame(maxWidth: .infinity)
-            .background(color.opacity(0.12))
-            .clipShape(.rect(cornerRadius: 20))
-            .contentShape(.rect(cornerRadius: 20))
+        } else if let card = cards.first {
+            spotlight(card).padding(.horizontal, Self.margin)
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
     }
 
-    private var chevron: some View {
-        Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
-            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    @ViewBuilder
+    private func spotlight(_ card: HomePicks.Spotlight) -> some View {
+        switch card {
+        case .group(let group):
+            Button { go(group.id) } label: {
+                groupCover(group)
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+        case .day(let pick), .trip(let pick):
+            PickButton(pick: pick, open: open) { land in
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        symbol(pick.highlight == nil ? "suitcase.fill" : "calendar")
+                        Text(pick.highlight ?? String(localized: "home.trips"))
+                            .font(.subheadline.weight(.semibold))
+                            .modifier(CardCaption())
+                    }
+                    Spacer(minLength: 16)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(pick.title).font(.title2.bold())
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 8) { details(pick) }.fixedSize()
+                            VStack(alignment: .leading, spacing: 2) { details(pick) }
+                        }
+                        .font(.subheadline.weight(.medium))
+                    }
+                    .modifier(CardCaption())
+                }
+                .padding(18)
+                .frame(maxWidth: .infinity, minHeight: 158, maxHeight: .infinity, alignment: .leading)
+                .foregroundStyle(.white)
+                .background {
+                    cover(pick.covers[0]).modifier(land)
+                        .overlay(LinearGradient(colors: [.black.opacity(0.66), .black.opacity(0.24), .black.opacity(0.84)],
+                                                startPoint: .top, endPoint: .bottom))
+                }
+                .clipShape(.rect(cornerRadius: 22))
+            }
+        }
+    }
+
+    private func symbol(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(.body.bold()).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .frame(width: 34, height: 34)
+            .background(.white.opacity(0.19), in: Circle())
             .accessibilityHidden(true)
     }
 
-    private func groupLabel(_ group: HomePicks.Group) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(group.title).font(.headline).minimumScaleFactor(0.88)
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { groupStats(group) }.fixedSize()
-                VStack(alignment: .leading, spacing: 2) { groupStats(group) }
-            }
-            .font(.subheadline.weight(.medium))
-            .foregroundStyle(.secondary)
+    private func groupCover(_ group: HomePicks.Group) -> some View {
+        let icon = switch group.id {
+        case .scenes: "square.stack.3d.up.fill"
+        case .grid(Roll.screenshotsID): "iphone.gen3"
+        case .grid: "play.fill"
         }
-        .padding(.vertical, typeSize.isAccessibilitySize ? 12 : 0)
+        let stacked = typeSize < .xxLarge
+        return HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 5) {
+                symbol(icon)
+                Spacer(minLength: 12)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(group.title).font(.title3.bold()).minimumScaleFactor(0.9)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) { groupStats(group) }.fixedSize()
+                        VStack(alignment: .leading, spacing: 2) { groupStats(group) }
+                    }
+                    .font(.subheadline.weight(.medium))
+                }
+                .modifier(CardCaption())
+            }
+            .padding(.vertical, 17)
+            .padding(.leading, 18)
+            .padding(.trailing, stacked ? 0 : 18)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if stacked {
+                Color.clear.overlay { fan(group) }
+            }
+        }
+        .foregroundStyle(.white)
+        .frame(maxWidth: .infinity, minHeight: 158, maxHeight: .infinity)
+        .background {
+            Color.black.overlay {
+                cover(group.covers[0])
+                    .scaleEffect(stacked ? 1.35 : 1)
+                    .blur(radius: stacked ? 23 : 0)
+                    .overlay(LinearGradient(colors: [.black.opacity(0.63), .black.opacity(stacked ? 0.10 : 0.42)],
+                                            startPoint: .bottomLeading, endPoint: .topTrailing))
+            }
+        }
+        .clipShape(.rect(cornerRadius: 22))
+        .contentShape(.rect(cornerRadius: 22))
     }
 
     @ViewBuilder
@@ -157,32 +221,24 @@ struct HomeView: View {
         }
     }
 
-    private func groupArt(_ group: HomePicks.Group) -> some View {
+    private func fan(_ group: HomePicks.Group) -> some View {
         GeometryReader { box in
             let video = group.covers[0].kind == .video
-            let ratio = video ? 1.46 : 0.86
-            let width = min(box.size.width * (video ? 0.78 : 0.51), box.size.height * ratio * 1.24)
+            let width = min(box.size.width * (video ? 0.91 : 0.64), box.size.height * (video ? 1.08 : 0.7))
             ZStack {
                 ForEach(Array(group.covers.enumerated().reversed()), id: \.element.id) { place, shot in
                     let side: CGFloat = place == 0 ? 0 : (place == 1 ? -1 : 1)
                     ShotImage(id: shot.id, size: .cell, fill: true)
-                        .frame(width: width, height: width / ratio)
-                        .overlay {
-                            if video && place == 0 {
-                                Image(systemName: "play.fill").font(.caption.bold()).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                                    .foregroundStyle(.white).padding(9).background(.black.opacity(0.45), in: Circle())
-                                    .offset(y: -6)
-                            }
-                        }
-                        .clipShape(.rect(cornerRadius: 10))
-                        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(.white.opacity(0.9), lineWidth: 2) }
-                        .shadow(color: .black.opacity(0.16), radius: 4, y: 2)
-                        .rotationEffect(.degrees(side * (video ? 7 : 13) + (place == 0 ? -3 : 0)))
-                        .offset(x: side * box.size.width * (video ? 0.09 : 0.19), y: abs(side) * 11)
+                        .frame(width: width, height: width / (video ? 1.38 : 0.79))
+                        .clipShape(.rect(cornerRadius: 12))
+                        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.94), lineWidth: 2) }
+                        .shadow(color: .black.opacity(0.23), radius: 6, y: 3)
+                        .rotationEffect(.degrees(side == 0 ? 5 : side * (video ? 7 : 15)))
+                        .offset(x: side * width * (video ? 0.08 : 0.29), y: abs(side) * 19)
                 }
             }
-            .frame(width: box.size.width, height: box.size.height, alignment: .top)
-            .offset(y: 5)
+            .frame(width: box.size.width, height: box.size.height)
+            .offset(x: -5, y: video ? 2 : 11)
         }
         .accessibilityHidden(true)
     }
@@ -261,13 +317,6 @@ struct HomeView: View {
                     .shadow(radius: 3)
                 }
             }
-            .overlay(alignment: .topLeading) {
-                if let highlight = pick.highlight {
-                    Text(highlight).font(.caption2.weight(.semibold)).foregroundStyle(.white)
-                        .padding(.horizontal, 8).padding(.vertical, 5)
-                        .background(.black.opacity(0.6), in: Capsule()).padding(7)
-                }
-            }
             .clipShape(.rect(cornerRadius: 15))
             if kind != .year || typeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 3) {
@@ -292,6 +341,15 @@ struct HomeView: View {
 
     private func cover(_ shot: Shot) -> some View {
         Color.clear.overlay { ShotImage(id: shot.id, size: .cell, fill: true) }.clipped()
+    }
+}
+
+private struct CardCaption: ViewModifier {
+    func body(content: Content) -> some View {
+        content.visualEffect { caption, proxy in
+            let edge = proxy.bounds(of: .scrollView(axis: .horizontal))?.maxX ?? .infinity
+            return caption.opacity(min(1, max(0, (edge - 56) / 74)))
+        }
     }
 }
 

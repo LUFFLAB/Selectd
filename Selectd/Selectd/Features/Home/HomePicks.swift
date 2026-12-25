@@ -45,6 +45,27 @@ struct HomePicks {
         var highlight: String?
     }
 
+    enum Spotlight: Identifiable {
+        enum ID: Hashable { case photos, videos, screenshots, roll(String) }
+
+        case group(Group), day(Pick), trip(Pick)
+
+        var id: ID {
+            switch self {
+            case .group(let group):
+                switch group.id {
+                case .scenes: .photos
+                case .grid(Roll.screenshotsID): .screenshots
+                case .grid: .videos
+                }
+            case .day(let pick), .trip(let pick): .roll(pick.id)
+            }
+        }
+    }
+
+    private(set) var spotlights: [Spotlight] = []
+    private(set) var shelfDays: [Pick] = []
+    private(set) var shelfTrips: [Pick] = []
     private(set) var groups: [Group] = []
     private(set) var resume: Pick?
     private(set) var days: [Pick] = []
@@ -117,6 +138,19 @@ struct HomePicks {
             return pick(place.id, title: name, detail: dates)
         }
         years = index.years.compactMap { pick(RollIndex.yearID($0), title: yearTitle($0), covers: 1) }
+
+        let featured = groups.map(Spotlight.group) + days.filter { $0.highlight != nil }.map(Spotlight.day)
+        spotlights = Array((featured + trips.prefix(1).map(Spotlight.trip)).prefix(5))
+        let promoted = Set(spotlights.map(\.id))
+        shelfDays = days.filter { !promoted.contains(.roll($0.id)) }
+        shelfTrips = trips.filter { !promoted.contains(.roll($0.id)) }
+    }
+
+    func page(keeping id: Spotlight.ID?, from previous: HomePicks) -> Spotlight.ID? {
+        guard !spotlights.isEmpty else { return nil }
+        if let id, spotlights.contains(where: { $0.id == id }) { return id }
+        let index = previous.spotlights.firstIndex { $0.id == id } ?? 0
+        return spotlights[min(index, spotlights.count - 1)].id
     }
 
     static func spread(_ shots: [Shot], _ count: Int) -> [Shot] {
