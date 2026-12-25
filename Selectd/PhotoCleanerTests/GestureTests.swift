@@ -1,3 +1,4 @@
+import Photos
 import SwiftUI
 import Testing
 @testable import PhotoCleaner
@@ -6,6 +7,30 @@ import Testing
 @MainActor
 struct GestureTests {
     private let phone = CGSize(width: 402, height: 640)
+
+    @Test("격자 뒤에서 받은 사진은 정리 화면을 다시 열기 전까지 버릴 수 없다",
+          .enabled(if: PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized))
+    func coveredStage() async throws {
+        let photos = PhotoLibraryService()
+        await photos.load()
+        let id = try #require(photos.assets.values.first { $0.mediaType == .image }?.localIdentifier)
+        let box = Sandbox()
+        let model = FeedModel(decisions: box.open(), seen: photos.seen, defaults: box.defaults)
+        model.update(RollIndex([Shot(id: id, date: .now)]))
+        let stage = { FeedStage(model: model, active: $0, comeback: nil, onPinch: {}).environment(photos) }
+        let host = UIHostingController(rootView: stage(false))
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        for _ in 0..<40 where photos.cached(id, .full)?.exact != true { try await Task.sleep(for: .milliseconds(100)) }
+        try #require(photos.cached(id, .full)?.exact == true)
+        try #require(!model.trash())
+        host.rootView = stage(true)
+        for _ in 0..<40 where photos.seen.photo(id) == nil { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(model.trash())
+    }
 
     @Test("왼쪽은 버리기, 오른쪽은 남기기이고 위아래로 치우치면 아무것도 정하지 않는다")
     func directions() {

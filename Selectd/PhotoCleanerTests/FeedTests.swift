@@ -497,30 +497,86 @@ struct FeedTests {
         #expect(HomePicks.spread(singles(5), 1).map(\.id) == ["s0"])
     }
 
+    private func home(_ model: FeedModel, sizes: [String: Int64] = [:], matches: [LookAlikes] = []) -> HomePicks {
+        HomePicks(model: model, names: PlaceNames(defaults: box.defaults), sizes: sizes, matches: matches)
+    }
+
+    @Test("작은 동영상도 모아 보되 아직 모르는 용량을 합계에 넣지 않는다")
+    func videoPicks() {
+        let clips = [shot("clip", 0, .video), shot("short", 60, .video)]
+        let sizes: [String: Int64] = ["clip": 1_000_000]
+        let model = feed(RollIndex(clips, sizes: sizes))
+        let groups = home(model, sizes: sizes).groups
+        #expect(groups.map(\.id) == [.grid(Roll.videosID)])
+        #expect(groups.first?.shots.map(\.id) == ["clip", "short"])
+        #expect(groups.first?.bytes == nil)
+    }
+
+    @Test("큰 영상부터 용량순으로 모으고, 정리한 영상은 합계에서 빠진다")
+    func largeVideos() {
+        let sizes: [String: Int64] = ["a": RollIndex.large, "b": 130_000_000, "c": 8_000_000]
+        let clips = [shot("a", 0, .video), shot("b", 30, .video), shot("c", 80, .video)]
+        let model = feed(RollIndex(clips, sizes: sizes))
+        let groups = { home(model, sizes: sizes).groups }
+        #expect(groups().map(\.id) == [.grid(Roll.largeID)])
+        #expect(groups().first?.shots.map(\.id) == ["b", "a"])
+        #expect(groups().first?.bytes == 180_000_000)
+        model.decisions.keep(["a"])
+        #expect(groups().first?.bytes == 130_000_000)
+        model.decisions.keep(["b"])
+        #expect(groups().map(\.id) == [.grid(Roll.videosID)])
+        #expect(groups().first?.bytes == 8_000_000)
+        model.decisions.keep(["c"])
+        #expect(home(model, sizes: sizes).isEmpty)
+    }
+
+    @Test("이어 찍은 사진은 동영상과 스크린샷을 빼고, 비슷한 사진이 있으면 그 묶음만 권한다")
+    func scenePicks() {
+        let screens = [shot("screen1", 30, .screenshot), shot("screen2", 31, .screenshot)]
+        let model = feed(RollIndex(burst(4) + screens + [shot("video", 35, .video)]))
+        let matches = [LookAlikes(ids: ["b1", "b3"])]
+        let groups = home(model).groups
+        #expect(groups.map(\.id) == [.scenes(.series), .grid(Roll.videosID), .grid(Roll.screenshotsID)])
+        #expect(groups.first?.shots.map(\.id) == ["b0", "b1", "b2", "b3"])
+        #expect(home(model, matches: matches).groups.first?.id == .scenes(.similar))
+        #expect(home(model, matches: matches).groups.first?.shots.map(\.id) == ["b1", "b3"])
+        model.decisions.keep(["b0", "b1", "b2"])
+        #expect(home(model, matches: matches).groups.map(\.id) == [.grid(Roll.videosID), .grid(Roll.screenshotsID)])
+    }
+
     @Test("하던 날은 홈에 한 번만 나오고 보던 사진부터 이어진다")
     func homeShowsOnce() {
         let past = singles(4, prefix: "past", from: -2 * 365 * 86400)
         let days = singles(3) + singles(3, prefix: "old", from: -86400) + past
         let model = feed(RollIndex(days))
-        let picks = { HomePicks(model: model, photos: PhotoLibraryService(), names: PlaceNames(defaults: box.defaults)) }
-        func places(_ id: String) -> [String] {
-            let picks = picks()
-            return [("banner", picks.banners), ("tile", picks.tiles), ("recent", picks.recent)].flatMap { name, list in
-                list.filter { if case .deck(id, _) = $0.target { true } else { false } }.map { _ in name }
-            }
-        }
         let anniversary = model.pastToday[0].roll.id
-        #expect(places(anniversary) == ["banner"])
+        #expect(home(model).days.first?.id == anniversary)
+        #expect(home(model).days.first?.highlight != nil)
         model.open(anniversary)
         model.pass()
-        #expect(places(anniversary) == ["banner"])
-        #expect(picks().banners[0].covers.first?.id == model.current?.id)
+        #expect(home(model).resume?.id == anniversary)
+        #expect(home(model).resume?.covers.first?.id == model.current?.id)
+        #expect(!home(model).days.contains { $0.id == anniversary })
 
         let other = model.index.days.first { $0 != anniversary }!
         model.open(other)
         model.pass()
-        #expect(places(other) == ["tile"])
-        #expect(places(anniversary) == ["banner"])
+        #expect(home(model).resume?.id == other)
+        #expect(!home(model).days.contains { $0.id == other })
+        #expect(home(model).days.filter { $0.id == anniversary }.count == 1)
+    }
+
+    @Test("하던 연도는 이어서 정리에만 나오고, 다시 켜도 같은 사진을 보여 준다")
+    func resumeYear() throws {
+        let index = RollIndex(singles(4, from: -365 * day), today: noon)
+        let id = RollIndex.yearID(try #require(index.years.first))
+        let model = feed(index)
+        model.open(id)
+        model.pass()
+        let picks = home(feed(index))
+        #expect(picks.resume?.id == id)
+        #expect(picks.resume?.covers.first?.id == "s1")
+        #expect(picks.years.isEmpty)
     }
 
     @Test("닮은 사진은 두 장 넘게 남았을 때만 권한다")
@@ -528,7 +584,7 @@ struct FeedTests {
         let model = feed(RollIndex(singles(5)))
         let groups = [LookAlikes(ids: ["s0", "s1", "s2"]), LookAlikes(ids: ["s3", "s4"]), LookAlikes(ids: ["gone", "s0"])]
         model.decisions.keep(["s0", "s3"])
-        #expect(HomePicks.pending(groups, model: model, index: model.index).map { $0.map(\.id) } == [["s1", "s2"]])
+        #expect(SceneSource.similar.groups(in: model, matches: groups).map { $0.map(\.id) } == [["s1", "s2"]])
     }
 
     @Test("비슷한 사진에서 몇 장을 지워도 묶음의 자리가 그대로이고, 되돌리면 있던 자리로 돌아온다")
@@ -536,7 +592,7 @@ struct FeedTests {
         let model = feed(RollIndex(singles(15)))
         let groups = [0..<8, 8..<13, 13..<15].map { LookAlikes(ids: $0.map { "s\($0)" }) }
         var list = SteadyGroups()
-        func update() { list.update(HomePicks.pending(groups, model: model, index: model.index)) }
+        func update() { list.update(SceneSource.similar.groups(in: model, matches: groups)) }
         update()
         let ids = list.groups.map(\.id)
         #expect(list.groups.map(\.shots.count) == [8, 5, 2])

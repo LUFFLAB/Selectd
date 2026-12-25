@@ -17,7 +17,7 @@ struct ClipStage: View {
         let rect = shot.rect(in: stage)
         ZStack {
             ZStack {
-                ShotImage(id: shot.id, size: .full)
+                ShotImage(id: shot.id, size: .full, isShown: true)
                 if let player = playback.player {
                     ClipLayer(player: player)
                         .opacity(playback.isReady ? 1 : 0)

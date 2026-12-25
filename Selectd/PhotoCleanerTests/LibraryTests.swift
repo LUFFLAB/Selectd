@@ -101,6 +101,30 @@ struct LibraryTests {
         #expect(photos.seen.photo(id) != nil)
     }
 
+    @Test("홈의 표지는 사진을 직접 본 것으로 기록하지 않는다", .enabled(if: hasAccess))
+    func homeCovers() async throws {
+        let photos = PhotoLibraryService()
+        await photos.load()
+        let ids = photos.assets.values.filter { $0.mediaType == .image }.prefix(3).map(\.localIdentifier)
+        try #require(ids.count == 3)
+        let box = Sandbox()
+        let model = FeedModel(decisions: box.open(), seen: photos.seen, defaults: box.defaults)
+        model.update(RollIndex(ids.map { Shot(id: $0, date: noon) }))
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        let home = HomeView(model: model, active: true, open: { _, _, _ in }, go: { _ in }, openCalendar: {})
+            .environment(photos).environment(model.decisions).environment(PlaceNames(defaults: box.defaults))
+        window.rootViewController = UIHostingController(rootView: home)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        for _ in 0..<40 where !ids.allSatisfy({ photos.cached($0, .cell)?.exact == true }) {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        try #require(ids.allSatisfy { photos.cached($0, .cell)?.exact == true })
+        #expect(ids.allSatisfy { photos.seen.photo($0) == nil })
+        #expect(!model.trash())
+    }
+
     private func add(_ date: Date, isScreenshot: Bool) async throws -> PHAsset {
         let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).png")
         let picture = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 80)).image { $0.fill(CGRect(x: 0, y: 0, width: 40, height: 80)) }

@@ -5,8 +5,7 @@ struct ShotImage: View {
     let id: String
     let size: PhotoLibraryService.ImageSize
     var fill = false
-    /// 앞 사진 뒤에 미리 그려 둘 때는 false. 가려진 사진은 본 것으로 치지 않는다.
-    var isShown = true
+    var isShown = false
     @Environment(\.isCovered) private var isCovered
     @Environment(PhotoLibraryService.self) private var photos
     @State private var loaded: (key: Key, image: UIImage)?

@@ -3,6 +3,7 @@ import SwiftUI
 /// 닮은 사진을 묶음마다 작게 모아 놓는다. 가로로 쓸거나 눌러서 고르고, 고르지 않은 사진은 건드리지 않는다.
 struct LookAlikesView: View {
     let model: FeedModel
+    let source: SceneSource
     @Environment(PhotoLibraryService.self) private var photos
     @Environment(\.dismiss) private var dismiss
     @State private var list = SteadyGroups()
@@ -23,6 +24,11 @@ struct LookAlikesView: View {
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .background(Color.canvas)
+        .overlay {
+            if list.groups.isEmpty, decided != nil {
+                ContentUnavailableView("sort.finished", systemImage: "checkmark.circle")
+            }
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             PickActions(isPicking: !selection.isEmpty, undo: decided.flatMap { decided in
                 model.decisions.revision != decided ? nil : {
@@ -31,7 +37,7 @@ struct LookAlikesView: View {
                 }
             }, delete: { delete(Array(selection)) })
         }
-        .navigationTitle(selection.isEmpty ? String(localized: "home.lookAlikes") : Tally(selection.count, of: list.groups.flatMap(\.shots)).selected)
+        .navigationTitle(selection.isEmpty ? source.title : Tally(selection.count, of: list.groups.flatMap(\.shots)).selected)
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: model.decisions.revision, initial: true) { gather() }
         .onChange(of: photos.loads) { gather() }
@@ -41,10 +47,10 @@ struct LookAlikesView: View {
 
     /// 처음에는 많이 찍은 장면부터 보여 주고, 지우는 동안에는 자리를 바꾸지 않는다. 화면에서 사라진 사진은 고른 것에서도 뺀다.
     private func gather() {
-        let found = HomePicks.pending(photos.lookAlikes, model: model, index: model.index)
+        let found = source.groups(in: model, matches: photos.lookAlikes)
         withAnimation(list.groups.isEmpty ? nil : .snappy(duration: 0.3)) { list.update(found) }
         selection.formIntersection(found.joined().map(\.id))
-        if found.isEmpty, photos.hasSurveyed, model.decisions.revision != decided { dismiss() }
+        if found.isEmpty, source == .series || photos.hasSurveyed, model.decisions.revision != decided { dismiss() }
     }
 
     private func group(_ shots: [Shot]) -> some View {
@@ -56,12 +62,15 @@ struct LookAlikesView: View {
                 Text(shots[0].date.map(dayTitle) ?? "").font(.subheadline.weight(.semibold))
                 Text(Tally(shots).total).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
                 Spacer()
-                Button(all ? "trash.deselectAll" : "trash.selectAll") {
+                Button {
                     if all { selection.subtract(ids) } else { selection.formUnion(ids) }
                     Haptic.check.play()
+                } label: {
+                    Text(all ? "trash.deselectAll" : "trash.selectAll")
+                        .font(.subheadline)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
-                .font(.subheadline)
-                .frame(minHeight: 40)
             }
             .padding(.horizontal, 14)
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(side), spacing: Self.gap), count: Self.columns), alignment: .leading, spacing: Self.gap) {
@@ -85,7 +94,7 @@ struct LookAlikesView: View {
             if selection.remove(shot.id) == nil { selection.insert(shot.id) }
             Haptic.check.play()
         } label: {
-            ShotImage(id: shot.id, size: .cell, fill: true)
+            ShotImage(id: shot.id, size: .cell, fill: true, isShown: true)
                 .frame(width: side, height: side)
                 .checked(on)
                 .clipped()
@@ -97,7 +106,7 @@ struct LookAlikesView: View {
         } preview: {
             // 초점이 맞았는지 보려고 길게 누르면 크게 보여 준다.
             let rect = shot.rect(in: CGSize(width: 340, height: 520))
-            ShotImage(id: shot.id, size: .full).frame(width: rect.width, height: rect.height).environment(photos)
+            ShotImage(id: shot.id, size: .full, isShown: true).frame(width: rect.width, height: rect.height).environment(photos)
         }
         .accessibilityLabel(shot.date?.formatted(date: .abbreviated, time: .shortened) ?? String(localized: "photo.item"))
         .accessibilityAddTraits(on ? .isSelected : [])

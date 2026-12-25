@@ -200,7 +200,7 @@ final class FeedModel {
     }
 
     private func resume(at saved: String?) {
-        guard let first = order.first, let roll = index.rolls[first] else {
+        guard let first = order.first, index.rolls[first] != nil else {
             rollID = nil
             shotID = nil
             isFinished = true

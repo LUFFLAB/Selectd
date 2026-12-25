@@ -53,7 +53,7 @@ struct RollGridView: View {
                               spacing: Self.gap) {
                         ForEach(shots) { shot in
                             GridCell(shot: shot, aspect: grid.cell.width / grid.cell.height, selected: selection.contains(shot.id),
-                                     bytes: roll.id == Roll.largeID ? photos.sizes[shot.id] : nil,
+                                     bytes: roll.isVideoCollection ? photos.sizes[shot.id] : nil,
                                      onLand: shot.id == focus ? onLand : nil) { rect in
                                 if selecting {
                                     toggle(shot.id)
@@ -87,6 +87,7 @@ struct RollGridView: View {
         .background(Color.canvas)
         .navigationBarBackButtonHidden(selecting)
         .navigationTitle(selection.isEmpty ? rollTitle(roll, in: model.index, names: names) : Tally(selection.count, of: shots).selected)
+        .navigationSubtitle(selectedSize)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar(shots) }
         .tint(.primary)
@@ -97,15 +98,20 @@ struct RollGridView: View {
         }
     }
 
+    private var selectedSize: String {
+        guard roll.isVideoCollection, let bytes = Roll.totalBytes(for: selection, sizes: photos.sizes) else { return "" }
+        return bytes.formatted(.byteCount(style: .file))
+    }
+
     /// 이어 찍은 사진은 자르지 않고 스크롤 없이 한 화면에 놓는다.
     private func measure(_ shots: [Shot], in size: CGSize) -> (cell: CGSize, columns: Int) {
         if burst != nil {
             let layout = SheetLayout(count: shots.count, aspect: SheetLayout.aspect(of: shots), in: size, gap: Self.gap)
             if layout.cell.width > 0 { return (layout.cell, layout.columns) }
         }
-        let columns = shots.count > 60 ? 4 : 3
+        let columns = roll.isVideoCollection ? (roll.shots.count <= 12 ? 2 : 3) : (shots.count > 60 ? 4 : 3)
         let side = max(1, (size.width - Self.gap * CGFloat(columns - 1)) / CGFloat(columns))
-        return (CGSize(width: side, height: side), columns)
+        return (CGSize(width: side, height: roll.isVideoCollection ? side * 1.2 : side), columns)
     }
 
     @ToolbarContentBuilder
@@ -202,18 +208,20 @@ private struct GridCell: View {
     var body: some View {
         Button { tap(frame) } label: {
             Color.clear.aspectRatio(aspect, contentMode: .fit)
-                .overlay { ShotImage(id: shot.id, size: .cell, fill: true) }
-                .overlay(alignment: .bottomTrailing) { if shot.kind == .video { VideoLength(id: shot.id) } }
+                .overlay { ShotImage(id: shot.id, size: .cell, fill: true, isShown: true) }
                 .overlay(alignment: .topLeading) {
                     if let bytes {
                         Text(bytes, format: .byteCount(style: .file))
                             .font(.footnote.weight(.bold).monospacedDigit())
                             .foregroundStyle(.white)
-                            .shadow(color: .black.opacity(0.7), radius: 2)
+                            .lineLimit(1).minimumScaleFactor(0.75)
+                            .padding(.horizontal, 6).padding(.vertical, 3)
+                            .background(.black.opacity(0.55), in: Capsule())
                             .padding(6)
                     }
                 }
                 .checked(selected)
+                .overlay(alignment: .bottomLeading) { if shot.kind == .video { VideoLength(id: shot.id) } }
                 .clipped()
                 .contentShape(Rectangle())
         }
@@ -223,6 +231,7 @@ private struct GridCell: View {
             onLand?($0)
         }
         .accessibilityLabel(shot.date?.formatted(date: .abbreviated, time: .shortened) ?? String(localized: "photo.item"))
+        .accessibilityValue(bytes?.formatted(.byteCount(style: .file)) ?? "")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
@@ -237,7 +246,9 @@ struct VideoLength: View {
              format: .time(pattern: seconds >= 3600 ? .hourMinuteSecond : .minuteSecond))
             .font(.caption.weight(.semibold).monospacedDigit())
             .foregroundStyle(.white)
-            .shadow(color: .black.opacity(0.7), radius: 2)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .padding(.horizontal, 5).padding(.vertical, 2)
+            .background(.black.opacity(0.55), in: .rect(cornerRadius: 5))
             .padding(6)
     }
 }

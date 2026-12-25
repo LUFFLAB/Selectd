@@ -8,6 +8,9 @@ struct TrashView: View {
     @Environment(TrashManager.self) private var trash
     @State private var selecting = false
     @State private var selection: Set<String> = []
+    @State private var preview: Shot?
+    @State private var muted = true
+    @Namespace private var thumbnails
     @State private var error: String?
     @State private var items: [Shot] = []
     @State private var width: CGFloat = 0
@@ -20,6 +23,7 @@ struct TrashView: View {
             .sorted { ($0.date ?? .distantPast, $0.id) > ($1.date ?? .distantPast, $1.id) }
         // 고른 사진이 하나라도 사라지면 남은 사진만 지우지 않고 다시 고르게 한다.
         if !selection.isSubset(of: items.map(\.id)) { selection = [] }
+        if let preview, !items.contains(where: { $0.id == preview.id }) { self.preview = nil }
         if items.isEmpty { selecting = false }
     }
 
@@ -46,6 +50,33 @@ struct TrashView: View {
             .photoError($error)
         }
         .tint(.primary)
+        .fullScreenCover(item: $preview, onDismiss: { muted = true }) { shot in
+            Group {
+                if shot.kind == .video {
+                    GeometryReader { proxy in
+                        ClipStage(shot: shot, stage: proxy.size, held: false, muted: $muted)
+                    }
+                } else {
+                    Color.black
+                        .overlay { ShotImage(id: shot.id, size: .full) }
+                        .onTapGesture { preview = nil }
+                        .accessibilityLabel(label(shot))
+                        .accessibilityAddTraits(.isImage)
+                }
+            }
+            .background(Color.black)
+            .overlay(alignment: .topTrailing) {
+                Button("common.close", systemImage: "xmark") { preview = nil }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    .controlSize(.large)
+                    .padding()
+            }
+            .accessibilityAction(.escape) { preview = nil }
+            .preferredColorScheme(.dark)
+            .navigationTransition(.zoom(sourceID: shot.id, in: thumbnails))
+        }
         .onChange(of: decisions.revision, initial: true) { gather() }
         .onChange(of: photos.loads) { gather() }
     }
@@ -97,6 +128,10 @@ struct TrashView: View {
         .frame(height: 66)
     }
 
+    private func label(_ shot: Shot) -> String {
+        shot.date?.formatted(date: .abbreviated, time: .shortened) ?? String(localized: "photo.item")
+    }
+
     private func cell(_ shot: Shot) -> some View {
         let on = selection.contains(shot.id)
         return Button {
@@ -106,13 +141,16 @@ struct TrashView: View {
         } label: {
             Color.clear.aspectRatio(1, contentMode: .fit)
                 .overlay { ShotImage(id: shot.id, size: .cell, fill: true) }
-                .overlay(alignment: .bottomTrailing) { if shot.kind == .video { VideoLength(id: shot.id) } }
                 .checked(on)
+                .overlay(alignment: .bottomLeading) { if shot.kind == .video { VideoLength(id: shot.id) } }
                 .clipped()
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(shot.date?.formatted(date: .abbreviated, time: .shortened) ?? String(localized: "photo.item"))
+        .matchedTransitionSource(id: shot.id, in: thumbnails)
+        .highPriorityGesture(LongPressGesture().onEnded { _ in preview = shot })
+        .accessibilityLabel(label(shot))
+        .accessibilityAction(named: "photo.preview") { preview = shot }
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 

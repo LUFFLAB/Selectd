@@ -9,7 +9,7 @@ struct MainView: View {
     enum Place: Hashable { case home, deck, settings, trash }
     /// 홈에서 여는 화면
     enum Route: Hashable {
-        case lookAlikes
+        case scenes(SceneSource)
         case grid(String)
     }
 
@@ -18,6 +18,7 @@ struct MainView: View {
     @Environment(ReviewRequestManager.self) private var reviews
     @Environment(\.requestReview) private var requestReview
     @Environment(\.scenePhase) private var scene
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("appearance") private var appearance = AppAppearance.system
     @State private var model: FeedModel
     @State private var place = Place.home
@@ -136,7 +137,7 @@ struct MainView: View {
             HomeView(model: model, active: place == .home && !showsDeck, open: open, go: { path.append($0) }, openCalendar: { place = .deck })
                 .navigationDestination(for: Route.self) { route in
                     switch route {
-                    case .lookAlikes: LookAlikesView(model: model)
+                    case .scenes(let source): LookAlikesView(model: model, source: source)
                     case .grid(let id):
                         if let roll = model.index.rolls[id] {
                             RollGridView(model: model, roll: roll, burst: nil, focus: nil, hidden: nil, onLand: { _ in },
@@ -193,7 +194,7 @@ struct MainView: View {
         guard let first = model.current else { return }
         sheet = nil
         // 정리 화면을 아직 한 번도 그리지 않았으면 사진이 갈 자리를 모른다.
-        guard rect.width > 0, stage.width > 0 else {
+        guard !reduceMotion, rect.width > 0, stage.width > 0 else {
             isSorting = true
             return
         }
@@ -213,8 +214,9 @@ struct MainView: View {
     /// 보던 사진이 격자의 제 칸으로 들어간다.
     private func spread(_ burst: FeedModel.Burst?) {
         guard hero == nil, let roll = model.rollID, let shot = model.current else { return }
-        hero = Hero(id: shot.id, rect: spot(of: shot), radius: 0)
+        if !reduceMotion { hero = Hero(id: shot.id, rect: spot(of: shot), radius: 0) }
         withAnimation(.easeOut(duration: 0.22)) { sheet = Sheet(roll: roll, burst: burst, focus: shot.id) }
+        guard !reduceMotion else { return }
         // 내려앉을 칸이 없으면 그대로 사라진다.
         Task {
             try? await Task.sleep(for: .milliseconds(450))
@@ -245,6 +247,7 @@ struct MainView: View {
         guard hero == nil else { return }
         model.open(roll, shot: shot)
         guard let first = model.current else { return }
+        guard !reduceMotion else { fold(); return }
         hero = Hero(id: first.id, rect: rect, radius: 5)
         growing = true
         withAnimation(.easeOut(duration: 0.24)) { sheet = nil }

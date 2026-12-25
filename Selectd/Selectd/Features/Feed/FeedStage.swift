@@ -45,7 +45,7 @@ private struct FlightView: View {
 
     var body: some View {
         let place = away ? flight.to : flight.from
-        CardView(shot: flight.shot, size: size, isShown: true)
+        CardView(shot: flight.shot, size: size, isShown: false)
             .rotationEffect(SwipeMotion.tilt(place.width, anchor: flight.anchor, in: size), anchor: flight.anchor)
             .offset(place)
             .allowsHitTesting(false)
@@ -72,6 +72,7 @@ struct FeedStage: View {
     let onPinch: () -> Void
     @Environment(PhotoLibraryService.self) private var photos
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     private enum Touch: Equatable { case idle, pending, card, look, ignored }
 
@@ -121,7 +122,13 @@ struct FeedStage: View {
             .onChange(of: comeback) { _, comeback in
                 if let comeback { enter(from: comeback.side, in: size) }
             }
-            .task(id: active) { await nudge() }
+            .onChange(of: active) { _, on in
+                if !on { cancel() }
+            }
+            .onChange(of: reduceMotion) { _, on in
+                if on { flights.removeAll() }
+            }
+            .task(id: active && !reduceMotion && !voiceOver) { await nudge() }
         }
     }
 
@@ -134,19 +141,30 @@ struct FeedStage: View {
         let lift = min(1, abs(drag.width) / (size.width * 0.5))
         return ForEach(shots) { shot in
             let top = shot == current
-            CardView(shot: shot, size: size, isShown: top, live: top && active, held: held, muted: $muted)
-                .scaleEffect(top ? zoom : 0.9 + 0.05 * lift, anchor: top ? zoomAnchor : .center)
+            let shown = top && active
+            CardView(shot: shot, size: size, isShown: shown, live: shown, held: held, muted: $muted)
+                .scaleEffect(top ? zoom : (reduceMotion ? 1 : 0.9 + 0.05 * lift), anchor: top ? zoomAnchor : .center)
                 .opacity(top ? 1 : min(1, lift * 2.4))
-                .rotationEffect(top ? SwipeMotion.tilt(drag.width, anchor: anchor, in: size) : .zero, anchor: anchor)
+                .rotationEffect(top && !reduceMotion ? SwipeMotion.tilt(drag.width, anchor: anchor, in: size) : .zero, anchor: anchor)
                 .offset(top ? drag : .zero)
                 .transition(.identity)
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel(shot.date?.formatted(date: .abbreviated, time: .shortened) ?? String(localized: "photo.item"))
+                .accessibilityElement(children: shot.kind == .video ? .contain : .ignore)
+                .accessibilityLabel(String(localized: shot.kind == .video ? "video.item" : "photo.item"))
+                .accessibilityValue(shot.date?.formatted(date: .abbreviated, time: .shortened) ?? "")
                 .accessibilityAddTraits(.isImage)
-                .accessibilityAction(named: "library.keep") { send(.kept, in: size) }
-                .accessibilityAction(named: "common.delete") { send(.trashed, in: size) }
-                .accessibilityHidden(!top)
+                .accessibilityActions {
+                    Button("library.keep") { if canAct(on: shot) { send(.kept, in: size) } }
+                    Button("common.delete") { if canAct(on: shot) { send(.trashed, in: size) } }
+                    if model.hasPrevious {
+                        Button("feed.previous") { if canAct(on: shot) { previous(in: size) } }
+                    }
+                }
+                .accessibilityHidden(!shown)
         }
+    }
+
+    private func canAct(on shot: Shot) -> Bool {
+        active && !model.isFinished && !pinching && touch == .idle && model.current?.id == shot.id
     }
 
     // MARK: - 한 손가락
@@ -159,7 +177,7 @@ struct FeedStage: View {
     }
 
     private func changed(_ value: DragGesture.Value, in size: CGSize) {
-        guard !pinching else { return }
+        guard active, !pinching else { return }
         if touch == .idle {
             touch = .pending
             began = model.current?.id
@@ -192,7 +210,7 @@ struct FeedStage: View {
 
     private func ended(_ value: DragGesture.Value, in size: CGSize) {
         hold?.cancel()
-        guard !pinching, model.current?.id == began else {
+        guard active, !pinching, model.current?.id == began else {
             cancel()
             return
         }
@@ -224,7 +242,7 @@ struct FeedStage: View {
         guard drag != .zero else { return }
         let distance = -drag.width
         let speed = abs(distance) > 8 ? max(-12, min(12, velocity.width / distance)) : 0
-        withAnimation(reduceMotion ? .easeOut(duration: 0.15)
+        withAnimation(reduceMotion ? nil
             : .interpolatingSpring(mass: 1, stiffness: 320, damping: 21, initialVelocity: speed)) {
             drag = .zero
         }
@@ -236,6 +254,10 @@ struct FeedStage: View {
             send(.kept, in: size)
             return
         }
+        previous(in: size)
+    }
+
+    private func previous(in size: CGSize) {
         guard model.hasPrevious else {
             settle(.zero)
             return
@@ -255,7 +277,7 @@ struct FeedStage: View {
         let from = drag
         let ran = armed
         var moved = false
-        withAnimation(reduceMotion ? .easeOut(duration: 0.12) : .spring(duration: 0.38, bounce: 0.3)) {
+        withAnimation(reduceMotion ? nil : .spring(duration: 0.38, bounce: 0.3)) {
             moved = decision == .trashed ? model.trash() : model.pass()
             if moved { drag = .zero }
         }
@@ -298,7 +320,7 @@ struct FeedStage: View {
     /// 처음 한 번, 사진이 좌우로 살짝 움직이며 버리기와 남기기를 보여 준다. 손을 대면 멈춘다.
     private func nudge() async {
         let key = "deck_nudged"
-        guard active, !reduceMotion, !UserDefaults.standard.bool(forKey: key) else { return }
+        guard active, !reduceMotion, !voiceOver, !UserDefaults.standard.bool(forKey: key) else { return }
         try? await Task.sleep(for: .milliseconds(700))
         for x in [-80, 80, 0] as [CGFloat] {
             if Task.isCancelled { settle(.zero) }
@@ -323,7 +345,7 @@ struct FeedStage: View {
                 let rect = shot.rect(in: size)
                 zoomAnchor = UnitPoint(x: min(rect.maxX, max(rect.minX, point.x)) / size.width,
                                        y: min(rect.maxY, max(rect.minY, point.y)) / size.height)
-                withAnimation(.snappy(duration: 0.24)) { zoom = 2.6 }
+                withAnimation(reduceMotion ? nil : .snappy(duration: 0.24)) { zoom = 2.6 }
             }
             settle(.zero)
             look = point
@@ -343,7 +365,7 @@ struct FeedStage: View {
     private func endLook() {
         look = nil
         held = false
-        withAnimation(.snappy(duration: 0.24)) { zoom = 1 }
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.24)) { zoom = 1 }
     }
 
     // MARK: - 두 손가락
@@ -361,7 +383,7 @@ struct FeedStage: View {
                 zoom = min(5, max(0.5, value.magnification))
             }
             .onEnded { value in
-                if value.magnification < 0.8 { onPinch() }
+                if active, value.magnification < 0.8 { onPinch() }
                 endPinch()
             }
     }
@@ -370,12 +392,13 @@ struct FeedStage: View {
         pinching = false
         // 먼저 뗀 손가락 뒤에 남은 손가락이 새 손짓을 시작하지 않게 한다.
         touch = touching ? .ignored : .idle
-        withAnimation(.snappy(duration: 0.28)) { zoom = 1 }
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.28)) { zoom = 1 }
     }
 }
 
 /// 미는 쪽 화면에 색이 번진다. 멀리 밀수록 넓고 진해지고, 놓으면 그대로 될 만큼 밀었을 때 표시가 커진다.
 private struct SwipeWash: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let left: Bool
     /// 화면 너비에 견준 거리
     let reach: CGFloat
@@ -390,17 +413,17 @@ private struct SwipeWash: View {
             LinearGradient(stops: [.init(color: color.opacity(0.92), location: 0), .init(color: color.opacity(0.5), location: 0.4),
                                    .init(color: color.opacity(0), location: 1)],
                            startPoint: left ? .leading : .trailing, endPoint: left ? .trailing : .leading)
-                .frame(width: width * (0.35 + 0.65 * on))
+                .frame(width: reduceMotion ? width : width * (0.35 + 0.65 * on))
                 // 위아래 버튼 뒤까지 끊기지 않고 이어진다.
                 .padding(.vertical, -240)
             Image(systemName: left ? "trash.fill" : "checkmark")
                 .font(.system(size: 34, weight: .bold))
                 .foregroundStyle(.white)
                 .shadow(color: .black.opacity(0.25), radius: 6)
-                .scaleEffect(full ? 1.3 : 0.75 + 0.25 * on)
-                .animation(.spring(duration: 0.26, bounce: 0.5), value: full)
+                .scaleEffect(reduceMotion ? 1 : (full ? 1.3 : 0.75 + 0.25 * on))
+                .animation(reduceMotion ? nil : .spring(duration: 0.26, bounce: 0.5), value: full)
                 .padding(.horizontal, 30)
-                .offset(x: (left ? -1 : 1) * 60 * (1 - on))
+                .offset(x: reduceMotion ? 0 : (left ? -1 : 1) * 60 * (1 - on))
         }
         .opacity(on)
         .frame(maxWidth: .infinity, alignment: left ? .leading : .trailing)

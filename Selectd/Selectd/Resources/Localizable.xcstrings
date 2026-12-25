@@ -482,6 +482,41 @@
         }
       }
     },
+    "feed.previous": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous photo"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이전 사진"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前の写真"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上一张照片"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上一張照片"
+          }
+        }
+      }
+    },
     "feed.yearsAgo": {
       "extractionState": "manual",
       "localizations": {
@@ -633,7 +668,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "가장 많이 찍은 날"
+            "value": "많이 찍은 날"
           }
         },
         "ja": {
@@ -656,6 +691,41 @@
         }
       }
     },
+    "home.dates": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By date"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "날짜별"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日付別"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按日期"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "依日期"
+          }
+        }
+      }
+    },
     "home.empty.noPhotos": {
       "localizations": {
         "en": {
@@ -667,7 +737,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "항목 없음"
+            "value": "사진이 없어요"
           }
         },
         "ja": {
@@ -690,6 +760,41 @@
         }
       }
     },
+    "home.groupCount": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d groups"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d묶음"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d組"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d组"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d組"
+          }
+        }
+      }
+    },
     "home.large": {
       "extractionState": "manual",
       "localizations": {
@@ -702,7 +807,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "큰 동영상"
+            "value": "용량 큰 동영상"
           }
         },
         "ja": {
@@ -795,37 +900,72 @@
         }
       }
     },
-    "home.recent": {
+    "home.resume": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recent"
+            "value": "Continue"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "최근"
+            "value": "이어서 정리"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "最近"
+            "value": "続きから整理"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "最近"
+            "value": "继续整理"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "最近"
+            "value": "繼續整理"
+          }
+        }
+      }
+    },
+    "home.series": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo sequences"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연속 사진"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "続けて撮った写真"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连续拍摄的照片"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連續拍攝的照片"
           }
         }
       }
@@ -861,6 +1001,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "旅行"
+          }
+        }
+      }
+    },
+    "home.videos": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Videos"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "동영상"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ビデオ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "影片"
           }
         }
       }
@@ -1013,7 +1188,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "설정에서 사진 접근을 허용해주세요"
+            "value": "설정에서 사진 접근을 허용해 주세요."
           }
         },
         "zh-Hans": {
@@ -1047,7 +1222,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "설정으로 이동"
+            "value": "설정 열기"
           }
         },
         "zh-Hans": {
@@ -1100,6 +1275,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "照片"
+          }
+        }
+      }
+    },
+    "photo.preview": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "미리보기"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プレビュー"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预览"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預覽"
           }
         }
       }
@@ -1217,7 +1427,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "햅틱 피드백"
+            "value": "햅틱"
           }
         },
         "zh-Hans": {
@@ -1285,7 +1495,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "제한된 접근"
+            "value": "일부 사진만 허용"
           }
         },
         "zh-Hans": {

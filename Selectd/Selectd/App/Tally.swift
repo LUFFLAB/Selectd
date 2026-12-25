@@ -13,6 +13,8 @@ struct Tally {
         isVideo = !shots.isEmpty && shots.allSatisfy { $0.kind == .video }
     }
 
+    static func groups(_ count: Int) -> String { String(format: String(localized: "home.groupCount"), count) }
+
     var total: String { String(format: isVideo ? String(localized: "common.videoCount") : String(localized: "common.photoCount"), count) }
     var left: String { String(format: isVideo ? String(localized: "feed.leftVideos") : String(localized: "feed.left"), count) }
     var selected: String { String(format: isVideo ? String(localized: "grid.selectedVideos") : String(localized: "grid.selected"), count) }

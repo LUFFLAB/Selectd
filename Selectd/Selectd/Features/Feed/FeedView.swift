@@ -15,6 +15,7 @@ struct FeedView: View {
     @Environment(PhotoLibraryService.self) private var photos
     @Environment(ReviewRequestManager.self) private var reviews
     @Environment(PlaceNames.self) private var names
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var comeback: FeedStage.Comeback?
 
     var body: some View {
@@ -23,12 +24,13 @@ struct FeedView: View {
             FeedStage(model: model, active: active, comeback: comeback, onPinch: { openGrid(nil) })
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { onStage($0) }
                 .overlay(alignment: .bottom) {
-                    burstButton.animation(.snappy(duration: 0.28), value: model.burst == nil)
+                    burstButton.animation(reduceMotion ? nil : .snappy(duration: 0.28), value: model.burst == nil)
                 }
                 .zIndex(1)
             footer
         }
         .environment(\.colorScheme, .dark)
+        .disabled(!active)
         .onChange(of: model.shotID, initial: true) { _, _ in
             photos.warm(model.nearby.map(\.id), .full)
             if active { fetchAhead() }
@@ -53,14 +55,20 @@ struct FeedView: View {
                     .font(.footnote.weight(.medium).monospacedDigit())
                     .foregroundStyle(.white.opacity(0.6))
                     .contentTransition(.numericText(countsDown: true))
-                    .animation(.snappy(duration: 0.2), value: model.remaining)
+                    .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: model.remaining)
+                    .lineLimit(2)
             }
+            .multilineTextAlignment(.center)
+            .minimumScaleFactor(0.6)
+            .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .combine)
+            .padding(.horizontal, 52)
+            .padding(.vertical, 4)
             gridButton.frame(maxWidth: .infinity, alignment: .leading)
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 12)
-        .frame(height: 56)
+        .frame(minHeight: 56)
     }
 
     private var subtitle: String {
@@ -70,6 +78,7 @@ struct FeedView: View {
     private var gridButton: some View {
         Button { openGrid(nil) } label: {
             Image(systemName: "square.grid.3x3").font(.body.weight(.semibold))
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .frame(width: 44, height: 44)
                 .contentShape(Circle())
         }
@@ -96,18 +105,21 @@ struct FeedView: View {
                         }
                     }
                     VStack(alignment: .leading, spacing: 0) {
-                        Text("home.lookAlikes").font(.caption.weight(.medium)).opacity(0.8)
+                        Text("home.series").font(.caption.weight(.medium)).opacity(0.8)
                         Text(Tally(burst.shots).total).font(.headline.monospacedDigit()).contentTransition(.numericText(countsDown: true))
                     }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
                 }
                 .foregroundStyle(.white)
                 .padding(.leading, 9)
                 .padding(.trailing, 20)
-                .frame(height: 62)
+                .padding(.vertical, 9)
                 .contentShape(.rect(cornerRadius: 20))
             }
             .buttonStyle(.plain)
             .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 20))
+            .padding(.horizontal, 12)
             .padding(.bottom, 8)
             .transition(.scale(scale: 0.85, anchor: .bottom).combined(with: .opacity))
         }
@@ -117,7 +129,7 @@ struct FeedView: View {
     private var footer: some View {
         ZStack {
             UndoButton {
-                guard let change = withAnimation(.snappy(duration: 0.3), { model.undo() }) else { return }
+                guard let change = withAnimation(reduceMotion ? nil : .snappy(duration: 0.3), { model.undo() }) else { return }
                 comeback = .init(side: change.marks.first?.decision == .trashed ? -1 : 1)
             }
             .opacity(model.decisions.lastChange == nil ? 0 : 1)
@@ -131,7 +143,8 @@ struct FeedView: View {
                             Text(trashed, format: .number)
                                 .font(.caption.monospacedDigit()).foregroundStyle(.white)
                                 .contentTransition(.numericText())
-                                .animation(.snappy(duration: 0.2), value: trashed)
+                                .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: trashed)
+                                .lineLimit(1).minimumScaleFactor(0.6)
                                 .padding(.horizontal, 6).frame(minWidth: 20, minHeight: 20)
                                 .background(.red, in: Capsule())
                                 .accessibilityHidden(true)
@@ -142,6 +155,7 @@ struct FeedView: View {
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 21)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .frame(height: 72)
     }
 
@@ -182,7 +196,12 @@ func rollTitle(_ roll: Roll, in index: RollIndex, names: PlaceNames) -> String {
         return (outing.dates == nil ? names.area(outing.spot) : names.city(outing.spot)) ?? outing.dates.map(spanTitle) ?? String(localized: "photo.item")
     }
     if let year = index.years.first(where: { RollIndex.yearID($0) == roll.id }) { return yearTitle(year) }
-    return String(localized: roll.id == Roll.screenshotsID ? "sort.screenshots" : roll.id == Roll.largeID ? "home.large" : "photo.item")
+    switch roll.id {
+    case Roll.screenshotsID: return String(localized: "sort.screenshots")
+    case Roll.largeID: return String(localized: "home.large")
+    case Roll.videosID: return String(localized: "home.videos")
+    default: return String(localized: "photo.item")
+    }
 }
 
 func yearTitle(_ year: Int) -> String {

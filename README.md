@@ -22,11 +22,11 @@ python3 scripts/check.py
 | [App](Selectd/Selectd/App) | 권한에 따른 화면 전환, 아래 메뉴와 화면 사이의 이동, 체크 표시와 햅틱 |
 | [Home](Selectd/Selectd/Features/Home) · [LookAlikes](Selectd/Selectd/Features/LookAlikes) | 정리할 묶음 추천, 비슷한 사진 고르기 |
 | [Feed](Selectd/Selectd/Features/Feed) · [Clips](Selectd/Selectd/Features/Clips) | 사진 넘기기, 카드의 움직임, 영상 재생 |
-| [Grid](Selectd/Selectd/Features/Grid) · [Calendar](Selectd/Selectd/Features/Calendar) · [Trash](Selectd/Selectd/Features/Trash) | 여러 장 고르기, 달력, 복구와 원본 삭제 |
+| [Grid](Selectd/Selectd/Features/Grid) · [Calendar](Selectd/Selectd/Features/Calendar) · [Trash](Selectd/Selectd/Features/Trash) | 여러 장 고르기, 달력, 미리보기와 원본 삭제 |
 | [Core](Selectd/Selectd/Core) | PhotoKit 접근, 날짜·여행·장소·비슷한 사진 묶기, 결정 저장 |
 | [테스트](Selectd/PhotoCleanerTests) | 권한과 실제 사진이 필요한 시나리오, 상태와 제스처 검사 |
 
-SwiftUI, Photos, AVFoundation, StoreKit 등 Apple 프레임워크를 사용합니다. 앱의 화면 설정은 시스템, 라이트, 다크 중에서 고를 수 있습니다. 삭제 대상으로 표시한 항목은 앱 휴지통에서 복구할 수 있고 시스템 사진 보관함 삭제는 별도 확인을 거칩니다.
+SwiftUI, Photos, AVFoundation, StoreKit 등 Apple 프레임워크를 사용합니다. 앱의 화면 설정은 시스템, 라이트, 다크 중에서 고를 수 있습니다. 휴지통에서 사진이나 동영상을 길게 누르면 크게 볼 수 있습니다. 원본을 지우려면 휴지통에서 직접 고른 뒤 iOS 확인창에서 삭제를 승인해야 합니다.
 
 ## 이전 구현과 배포 자료
 

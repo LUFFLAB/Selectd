@@ -79,6 +79,7 @@ nonisolated struct Take: Identifiable, Equatable, Sendable {
 nonisolated struct Roll: Identifiable, Equatable, Sendable {
     static let screenshotsID = "screenshots"
     static let largeID = "large"
+    static let videosID = "videos"
     static let undatedID = "undated"
 
     let id: String
@@ -95,6 +96,16 @@ nonisolated struct Roll: Identifiable, Equatable, Sendable {
 
     /// 날짜는 다음 날로 이어지고, 홈에서 고른 묶음은 거기서 끝난다.
     var isDay: Bool { day != nil || id == Self.undatedID }
+    var isVideoCollection: Bool { id == Self.largeID || id == Self.videosID }
+
+    static func totalBytes(for ids: some Sequence<String>, sizes: [String: Int64]) -> Int64? {
+        var total: Int64 = 0
+        for id in ids {
+            guard let bytes = sizes[id], bytes > 0 else { return nil }
+            total += bytes
+        }
+        return total > 0 ? total : nil
+    }
 
     static func key(for day: DateComponents) -> String {
         String(format: "%04d-%02d-%02d", day.year ?? 0, day.month ?? 0, day.day ?? 0)
@@ -153,10 +164,15 @@ nonisolated struct RollIndex: Sendable {
         if !screenshots.isEmpty {
             rolls[Roll.screenshotsID] = Roll(id: Roll.screenshotsID, day: nil, takes: Take.chunks(of: screenshots))
         }
-        let large = shots.filter { sizes[$0.id, default: 0] >= Self.large }
+        let videos = shots.filter { $0.kind == .video }
             .sorted { (sizes[$0.id] ?? 0, $1.id) > (sizes[$1.id] ?? 0, $0.id) }
-        if !large.isEmpty {
-            rolls[Roll.largeID] = Roll(id: Roll.largeID, day: nil, takes: large.map { Take(shots: [$0]) })
+            .map { Take(shots: [$0]) }
+        if !videos.isEmpty {
+            rolls[Roll.videosID] = Roll(id: Roll.videosID, day: nil, takes: videos)
+            let large = videos.prefix { sizes[$0.id, default: 0] >= Self.large }
+            if !large.isEmpty {
+                rolls[Roll.largeID] = Roll(id: Roll.largeID, day: nil, takes: Array(large))
+            }
         }
         let taken = old.filter { $0.kind != .screenshot }
         trips = Outing.trips(in: taken, calendar: calendar)
