@@ -9,6 +9,8 @@ import re
 import subprocess
 import sys
 
+import check_store
+
 ROOT = Path(__file__).resolve().parents[1]
 SHIPPED = {"com.apple.product-type.application", "com.apple.product-type.app-extension"}
 
@@ -59,6 +61,7 @@ def check(folder):
     issues = list(problems(folder))
     if issues:
         raise SystemExit("\n".join(issues))
+    check_store.check(folder.parent)
     print("배포 설정 검사 통과  스킴, 버전, 프로파일")
 
 

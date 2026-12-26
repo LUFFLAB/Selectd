@@ -105,7 +105,7 @@ def check(app):
     catalogs = sorted(app.rglob("*.xcstrings"))
     if not swift or not catalogs:
         raise SystemExit(f"{app}에서 앱 Swift 파일과 문자열 카탈로그를 모두 찾을 수 없습니다.")
-    rules = rejected()
+    rules = [rule for rule in rejected() if not rule[0].startswith("selectd-store-")]
     issues = set()
     for path in swift + catalogs:
         name = path.relative_to(app if path.is_relative_to(app) else app.parent)
