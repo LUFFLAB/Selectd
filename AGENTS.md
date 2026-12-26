@@ -42,6 +42,7 @@
 | 여러 장을 고르는 화면에서 삭제는 오른쪽 위에만 나온다. 고르는 동안에는 아래 메뉴를 숨겨 휴지통이 두 개로 보이지 않게 한다. | [RollGridView](Selectd/Selectd/Features/Grid/RollGridView.swift)의 `PickToolbar`를 격자, 비슷한 사진, 휴지통이 함께 쓴다. 거절 목록의 `selectd-bottom-delete`가 아래에 뜨던 예전 버튼을 찾는다. 아래 메뉴를 숨기는지는 시뮬레이터에서 본다. |
 | 시작 버튼, 중복 설명, 나머지를 한꺼번에 지우는 문구를 되살리지 않는다. | [문구 검사](scripts/check_ui_copy.py)가 파일 위치와 수정 방법을 표시한다. 처음 보는 표현과 화면 구성은 직접 검토한다. |
 | 스토어 제목에는 그 화면에서 처음 알릴 기능을 쓴다. 위젯은 홈 화면에서 사진을 정리할 수 있다는 점이 중요하다. | [제목 원본](store/titles.json)과 한국어 스토어 문구를 [스토어 검사](scripts/check_store.py)로 확인한다. [회귀 검사](scripts/test_store.py)는 거절된 제목과 같은 단어를 설명에 쓴 경우를 구분한다. 제목을 가려 보고, 그림만으로 알 수 있는 설명은 뺀다. |
+| 스토어 제목은 한 줄에 넣고 아이폰 하단까지 보여 준다. | [이미지 제작 도구](scripts/store.swift)가 실제 글꼴로 잰 제목과 기울인 기기의 테두리를 검사한다. [제작 방법](HANDOFF.md#스토어-이미지)에 따라 모아보기에서 장면마다 어떤 기능이 먼저 보이는지 확인한다. |
 | 사용자가 거절한 문구와 화면 구성은 다시 넣지 않는다. | LUFFLAB 작업 공간의 `docs/rejected-copy.json`이 원본이고 [사본](scripts/rejected-copy.json)을 CI에서도 검사한다. 거절당하면 원본에 `selectd-` 규칙을 더하고 `python3 scripts/check_ui_copy.py --sync`를 실행한다. 원본과 사본이 다르면 검사가 실패한다. |
 | 수와 단위, 원본 삭제, 사진 요청은 정해 둔 파일에서만 한다. | [문구 검사](scripts/check_ui_copy.py)의 `OWNERS` |
 | 배포 설정은 지금 프로젝트의 스킴, 버전, 타깃과 맞는다. | [배포 설정 검사](scripts/check_release.py). [배포 워크플로](.github/workflows/deploy.yml)가 업로드 전에 실행한다. |
