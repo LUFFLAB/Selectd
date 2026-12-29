@@ -28,4 +28,16 @@ enum SwipeMotion {
         let grip = lever >= 0 ? max(0.55, lever) : min(-0.55, lever)
         return .degrees(13 * grip * tanh(1.7 * x / max(1, size.width)))
     }
+
+    /// 넘기는 사진에 스미는 색의 진하기. 민 거리로만 정하므로 손을 놓는 순간에도 튀지 않는다.
+    static func tint(_ x: CGFloat, in size: CGSize) -> CGFloat {
+        let t = min(1, abs(x) / max(1, size.width * 0.28))
+        return t * t * (3 - 2 * t)
+    }
+
+    /// 휴지통이나 체크의 가로 가운데. 화면 가장자리에 머물다가 나가는 사진의 뒤쪽 끝에 걸려 함께 나가므로 다음 사진 위에 놓이지 않는다.
+    static func sign(_ x: CGFloat, photo: CGRect, in size: CGSize) -> CGFloat {
+        let inset: CGFloat = 44
+        return x < 0 ? min(inset, photo.maxX + x - inset) : max(size.width - inset, photo.minX + x + inset)
+    }
 }
