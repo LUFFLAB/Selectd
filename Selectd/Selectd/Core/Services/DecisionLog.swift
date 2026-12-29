@@ -115,6 +115,15 @@ nonisolated struct DecisionLog {
         return (text[..<end].split(separator: "\n").compactMap(DecisionEntry.init(line:)), text.hasSuffix("\n"))
     }
 
+    /// 앱과 위젯이 읽고 쓰는 사이에 서로 끼어들지 않게 한다. 기록 파일은 통째로 바뀔 수 있어 옆 파일을 잠근다. 겹쳐 부르면 멈춘다.
+    func locked<T>(_ body: () throws -> T) rethrows -> T {
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let lock = Darwin.open(url.path + ".lock", O_CREAT | O_RDWR, 0o600)
+        defer { if lock >= 0 { close(lock) } }
+        if lock >= 0 { while flock(lock, LOCK_EX) != 0, errno == EINTR {} }
+        return try body()
+    }
+
     func replace(with entries: [DecisionEntry]) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data(entries.map { $0.line + "\n" }.joined().utf8).write(to: url, options: .atomic)

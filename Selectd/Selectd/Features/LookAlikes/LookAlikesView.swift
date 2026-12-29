@@ -122,7 +122,7 @@ struct LookAlikesView: View {
     private func delete(_ ids: [String]) {
         let done = model.trash(picked: ids)
         guard !done.isEmpty else { return }
-        decided = model.decisions.revision
+        decided = model.undoPoint(for: done)
         selection.subtract(done)
         Haptic.drop.play()
     }

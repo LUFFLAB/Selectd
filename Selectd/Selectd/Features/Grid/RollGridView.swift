@@ -151,7 +151,7 @@ struct RollGridView: View {
         let before = model.decisions.revision
         let done = withAnimation(.snappy(duration: 0.3)) { model.trash(picked: shots.map(\.id).filter(selection.contains)) }
         guard !done.isEmpty else { return }
-        decided = model.decisions.revision == before ? nil : model.decisions.revision
+        decided = model.decisions.revision == before ? nil : model.undoPoint(for: done)
         Haptic.drop.play()
         // 빈칸으로 보여 버리지 못한 사진은 고른 채로 남긴다.
         selection.subtract(done)

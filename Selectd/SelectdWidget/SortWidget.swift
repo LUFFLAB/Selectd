@@ -93,7 +93,9 @@ struct DecideIntent: AppIntent {
         let seen = SeenPhotos()
         seen.show(id, hasPicture: true)
         guard let photo = seen.photo(id) else { return .result() }
-        if keeps ? decisions.keep([id]) : decisions.trash([photo]) { LastTap.id = id }
+        // 누르는 사이 앱에서 먼저 정했으면 그 결정을 덮지 않는다.
+        guard keeps ? decisions.keep([id], ifPending: true) : decisions.trash([photo], ifPending: true) else { return .result() }
+        if decisions.decision(for: id) == (keeps ? .kept : .trashed) { LastTap.id = id }
         return .result()
     }
 }
