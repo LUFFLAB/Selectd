@@ -58,6 +58,29 @@ struct GestureTests {
         #expect(SwipeMotion.tilt(120, anchor: UnitPoint(x: 0.5, y: 0.9), in: phone).degrees < 0)
     }
 
+    @Test("사진에 스미는 색은 민 거리만큼 서서히 진해지고 좌우가 같다")
+    func tint() {
+        let steps = Array(stride(from: 0, through: phone.width, by: 1))
+        let levels = steps.map { SwipeMotion.tint($0, in: phone) }
+        #expect(levels.first == 0)
+        #expect(levels.last == 1)
+        #expect(zip(levels, levels.dropFirst()).allSatisfy { (0...0.02).contains($1 - $0) })
+        #expect(steps.map { SwipeMotion.tint(-$0, in: phone) } == levels)
+    }
+
+    @Test("휴지통과 체크는 정해질 만큼 밀면 화면 안에 다 보이고, 나가는 사진을 벗어나 다음 사진 위에 놓이지 않는다", arguments: [0.46, 0.75, 2.2])
+    func sign(aspect: Double) {
+        let photo = Shot(id: "a", date: nil, aspect: aspect).rect(in: phone)
+        let halfWidth: CGFloat = 20
+        let limit = SwipeMotion.threshold(in: phone)
+        #expect(SwipeMotion.sign(-limit, photo: photo, in: phone) >= halfWidth)
+        #expect(SwipeMotion.sign(limit, photo: photo, in: phone) <= phone.width - halfWidth)
+        for x in stride(from: 1, through: photo.maxX, by: 1) {
+            #expect(SwipeMotion.sign(-x, photo: photo, in: phone) + halfWidth <= photo.maxX - x)
+            #expect(SwipeMotion.sign(x, photo: photo, in: phone) - halfWidth >= photo.minX + x)
+        }
+    }
+
     @Test("짧게 튕기면 받고, 짧게 끌거나 되돌아오면 취소한다")
     func flicks() {
         let result = { (moved: CGFloat, thrown: CGFloat) in

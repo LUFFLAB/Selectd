@@ -6,6 +6,7 @@ private struct CardView: View {
     let size: CGSize
     /// 앞 사진 뒤에 깔려 있으면 false
     let isShown: Bool
+    let x: CGFloat
     var live = false
     var held = false
     var muted = Binding.constant(true)
@@ -21,6 +22,7 @@ private struct CardView: View {
                     .position(x: rect.midX, y: rect.midY)
                     .transition(.identity)
             }
+            SwipeTint(x: x, size: size).clipShape(Path(rect))
         }
         .frame(width: size.width, height: size.height)
     }
@@ -35,22 +37,29 @@ private struct Flight: Identifiable {
     let anchor: UnitPoint
     /// 남은 거리를 1로 본 처음 속도
     let speed: Double
+    let showsEdge: Bool
+    let armed: Bool
 }
 
 private struct FlightView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let flight: Flight
     let size: CGSize
     let done: () -> Void
     @State private var away = false
 
     var body: some View {
-        let place = away ? flight.to : flight.from
-        CardView(shot: flight.shot, size: size, isShown: false)
-            .rotationEffect(SwipeMotion.tilt(place.width, anchor: flight.anchor, in: size), anchor: flight.anchor)
+        let place = away && !reduceMotion ? flight.to : flight.from
+        let x = flight.showsEdge ? place.width : 0
+        CardView(shot: flight.shot, size: size, isShown: false, x: x)
+            .rotationEffect(reduceMotion ? .zero : SwipeMotion.tilt(place.width, anchor: flight.anchor, in: size), anchor: flight.anchor)
             .offset(place)
+            .overlay { SwipeSign(x: x, photo: flight.shot.rect(in: size), size: size, armed: flight.armed || away) }
+            .opacity(away && reduceMotion ? 0 : 1)
             .allowsHitTesting(false)
             .onAppear {
-                withAnimation(.interpolatingSpring(mass: 1, stiffness: 130, damping: 22, initialVelocity: flight.speed)) { away = true }
+                withAnimation(reduceMotion ? .easeInOut(duration: 0.3)
+                    : .interpolatingSpring(mass: 1, stiffness: 130, damping: 22, initialVelocity: flight.speed)) { away = true }
             }
             .task {
                 try? await Task.sleep(for: .milliseconds(600))
@@ -82,8 +91,6 @@ struct FeedStage: View {
     @State private var armed = false
     /// 손으로 밀 때만 결과를 보여 준다. 되돌아오는 사진에는 붙이지 않는다.
     @State private var showsEdge = false
-    /// 빠르게 튕겨도 어느 쪽으로 정했는지 보이도록 놓은 뒤 잠깐 남는 색. 왼쪽이 음수다.
-    @State private var glow: CGFloat = 0
     @State private var flights: [Flight] = []
     /// 손을 댔을 때 보던 사진. 그사이 사진이 바뀌면 그 손짓은 버린다.
     @State private var began: String?
@@ -105,8 +112,6 @@ struct FeedStage: View {
                 ForEach(flights) { flight in
                     FlightView(flight: flight, size: size) { flights.removeAll { $0.id == flight.id } }
                 }
-                SwipeWash(left: true, reach: max(showsEdge ? -drag.width / size.width : 0, -glow), armed: armed, width: size.width)
-                SwipeWash(left: false, reach: max(showsEdge ? drag.width / size.width : 0, glow), armed: armed, width: size.width)
             }
             .frame(width: size.width, height: size.height)
             .contentShape(Rectangle())
@@ -142,13 +147,19 @@ struct FeedStage: View {
         return ForEach(shots) { shot in
             let top = shot == current
             let shown = top && active
-            CardView(shot: shot, size: size, isShown: shown, live: shown, held: held, muted: $muted)
+            let x = top && showsEdge ? drag.width : 0
+            CardView(shot: shot, size: size, isShown: shown, x: x, live: shown, held: held, muted: $muted)
                 .scaleEffect(top ? zoom : (reduceMotion ? 1 : 0.9 + 0.05 * lift), anchor: top ? zoomAnchor : .center)
                 .opacity(top ? 1 : min(1, lift * 2.4))
                 .rotationEffect(top && !reduceMotion ? SwipeMotion.tilt(drag.width, anchor: anchor, in: size) : .zero, anchor: anchor)
                 .offset(top ? drag : .zero)
+                // 사진마다 따로 달아, 넘긴 사진과 함께 사라지고 다음 사진에 남지 않는다.
+                .overlay { SwipeSign(x: x, photo: shot.rect(in: size), size: size, armed: armed) }
                 .transition(.identity)
                 .accessibilityElement(children: shot.kind == .video ? .contain : .ignore)
+                // 스미는 색은 사진보다 넓게 그린다. 영역을 정해 두지 않으면 VoiceOver가 사진을 화면보다 크게 잡아 버튼을 가린다.
+                // 동영상은 영상 아래의 재생 막대까지 넣어야 막대가 짚인다.
+                .contentShape(.accessibility, Path(shot.kind == .video ? CGRect(origin: .zero, size: size) : shot.rect(in: size)))
                 .accessibilityLabel(String(localized: shot.kind == .video ? "video.item" : "photo.item"))
                 .accessibilityValue(shot.date?.formatted(date: .abbreviated, time: .shortened) ?? "")
                 .accessibilityAddTraits(.isImage)
@@ -242,10 +253,10 @@ struct FeedStage: View {
         guard drag != .zero else { return }
         let distance = -drag.width
         let speed = abs(distance) > 8 ? max(-12, min(12, velocity.width / distance)) : 0
-        withAnimation(reduceMotion ? nil
-            : .interpolatingSpring(mass: 1, stiffness: 320, damping: 21, initialVelocity: speed)) {
-            drag = .zero
-        }
+        let back = { damping in Animation.interpolatingSpring(mass: 1, stiffness: 320, damping: damping, initialVelocity: speed) }
+        // 색과 표시까지 제자리를 지나치면 반대쪽 표시가 비친다. 사진보다 먼저 적어야 따로 움직인다.
+        withAnimation(reduceMotion ? nil : back(36)) { showsEdge = false }
+        withAnimation(reduceMotion ? nil : back(21)) { drag = .zero }
     }
 
     private func tap(at point: CGPoint, in size: CGSize) {
@@ -287,17 +298,15 @@ struct FeedStage: View {
         }
         // 기준을 넘을 때 이미 울렸으면 놓을 때는 울리지 않는다.
         if !ran { (decision == .trashed ? Haptic.drop : .pass).play() }
-        if velocity != .zero || decision == .trashed {
-            glow = side * max(0.45, min(1, abs(from.width) / size.width))
-            withAnimation(.easeOut(duration: 0.45)) { glow = 0 }
-        }
-        guard !reduceMotion else { return }
+        // 눌러서 넘긴 사진은 색과 표시 없이 나간다.
+        let shows = touch == .card || decision == .trashed
+        guard !reduceMotion || shows else { return }
         let reach = size.width * 1.55 - side * from.width
         let speed = min(3600, max(1100, side * velocity.width))
         let slope = velocity == .zero ? -0.06 : max(-0.7, min(0.7, velocity.height / max(300, abs(velocity.width))))
         flights.append(Flight(shot: shot, from: from,
                               to: CGSize(width: side * size.width * 1.55, height: from.height + slope * reach),
-                              anchor: anchor, speed: speed / reach))
+                              anchor: anchor, speed: speed / reach, showsEdge: shows, armed: ran))
     }
 
     /// 나갔던 쪽에서 돌아와 자리를 잡는다.
@@ -396,38 +405,64 @@ struct FeedStage: View {
     }
 }
 
-/// 미는 쪽 화면에 색이 번진다. 멀리 밀수록 넓고 진해지고, 놓으면 그대로 될 만큼 밀었을 때 표시가 커진다.
-private struct SwipeWash: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let left: Bool
-    /// 화면 너비에 견준 거리
-    let reach: CGFloat
-    let armed: Bool
-    let width: CGFloat
+private struct SwipeTint: View, Animatable {
+    var x: CGFloat
+    let size: CGSize
+    var animatableData: CGFloat { get { x } set { x = newValue } }
 
     var body: some View {
-        let on = min(1, max(0, reach) / 0.45)
-        let color: Color = left ? .red : .green
-        let full = armed && reach > 0
-        ZStack(alignment: left ? .leading : .trailing) {
-            LinearGradient(stops: [.init(color: color.opacity(0.92), location: 0), .init(color: color.opacity(0.5), location: 0.4),
-                                   .init(color: color.opacity(0), location: 1)],
-                           startPoint: left ? .leading : .trailing, endPoint: left ? .trailing : .leading)
-                .frame(width: reduceMotion ? width : width * (0.35 + 0.65 * on))
-                // 위아래 버튼 뒤까지 끊기지 않고 이어진다.
-                .padding(.vertical, -240)
-            Image(systemName: left ? "trash.fill" : "checkmark")
-                .font(.system(size: 34, weight: .bold))
-                .foregroundStyle(.white)
-                .shadow(color: .black.opacity(0.25), radius: 6)
-                .scaleEffect(reduceMotion ? 1 : (full ? 1.3 : 0.75 + 0.25 * on))
-                .animation(reduceMotion ? nil : .spring(duration: 0.26, bounce: 0.5), value: full)
-                .padding(.horizontal, 30)
-                .offset(x: reduceMotion ? 0 : (left ? -1 : 1) * 60 * (1 - on))
+        let color = x < 0 ? Color(red: 0.80, green: 0.12, blue: 0.16) : Color(red: 0.05, green: 0.52, blue: 0.30)
+        EllipticalGradient(stops: (0...16).map { step in
+            let t = Double(step) / 16
+            return .init(color: color.opacity(0.66 * pow((1 + cos(.pi * t)) / 2, 1.6)), location: t)
+        })
+        .frame(width: size.width * 0.66 * 2, height: size.height * 0.58 * 2)
+        // 사진이 움직여도 빛의 가운데는 화면 가장자리에 머문다.
+        .position(x: (x < 0 ? 0 : size.width) - x, y: size.height / 2)
+        .opacity(SwipeMotion.tint(x, in: size))
+        .allowsHitTesting(false)
+    }
+}
+
+private struct SwipeSign: View, Animatable {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var x: CGFloat
+    let photo: CGRect
+    let size: CGSize
+    let armed: Bool
+    var animatableData: CGFloat { get { x } set { x = newValue } }
+
+    var body: some View {
+        let pull = SwipeMotion.progress(CGSize(width: x, height: 0), in: size)
+        Group {
+            if x < 0 { bin(open: pull) } else {
+                Image(systemName: "checkmark").clipShape(Rectangle().scale(x: 1 - pow(1 - pull, 2.2), anchor: .leading))
+            }
         }
-        .opacity(on)
-        .frame(maxWidth: .infinity, alignment: left ? .leading : .trailing)
+        .font(.system(size: 32, weight: .semibold))
+        .foregroundStyle(.white)
+        .compositingGroup()
+        .shadow(color: .black.opacity(0.35), radius: 7, y: 1)
+        .animation(.spring(duration: 0.28, bounce: 0.35)) { $0.scaleEffect(armed && !reduceMotion ? 1.1 : 1) }
+        .opacity(min(1, max(0, (abs(x) - SwipeMotion.slop) / 40)))
+        .position(x: SwipeMotion.sign(x, photo: photo, in: size), y: size.height / 2)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    /// 시스템 휴지통 기호를 뚜껑 막대 바로 아래에서 둘로 잘라 뚜껑만 연다.
+    private func bin(open: CGFloat) -> some View {
+        let cut: CGFloat = 0.296
+        let hinge = UnitPoint(x: 0.12, y: cut)
+        let turn = Angle.degrees(-20 * open)
+        let symbol = Image(systemName: "trash.fill")
+        return ZStack {
+            // 막대가 통보다 넓어, 양옆도 통 너비로 자르지 않으면 통 위에 막대의 실금이 남는다.
+            symbol.clipShape(Rectangle().scale(x: 0.7, y: 1 - cut, anchor: .bottom))
+            // 자른 뒤에 돌리면 자른 변이 계단처럼 깨진다.
+            symbol.rotationEffect(turn, anchor: hinge)
+                .clipShape(Rectangle().scale(y: cut, anchor: .top).rotation(turn, anchor: hinge))
+                .offset(y: -2.5 * open)
+        }
     }
 }
