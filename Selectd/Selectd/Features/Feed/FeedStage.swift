@@ -250,10 +250,10 @@ struct FeedStage: View {
         guard drag != .zero else { return }
         let distance = -drag.width
         let speed = abs(distance) > 8 ? max(-12, min(12, velocity.width / distance)) : 0
-        withAnimation(reduceMotion ? nil
-            : .interpolatingSpring(mass: 1, stiffness: 320, damping: 21, initialVelocity: speed)) {
-            drag = .zero
-        }
+        let back = { damping in Animation.interpolatingSpring(mass: 1, stiffness: 320, damping: damping, initialVelocity: speed) }
+        // 색과 표시까지 제자리를 지나치면 반대쪽 표시가 비친다. 사진보다 먼저 적어야 따로 움직인다.
+        withAnimation(reduceMotion ? nil : back(36)) { showsEdge = false }
+        withAnimation(reduceMotion ? nil : back(21)) { drag = .zero }
     }
 
     private func tap(at point: CGPoint, in size: CGSize) {
@@ -441,7 +441,6 @@ private struct SwipeSign: View, Animatable {
         .compositingGroup()
         .shadow(color: .black.opacity(0.35), radius: 7, y: 1)
         .animation(.spring(duration: 0.28, bounce: 0.35)) { $0.scaleEffect(armed && !reduceMotion ? 1.1 : 1) }
-        // 되돌아오는 사진이 제자리를 살짝 지나칠 때 반대쪽 표시가 비치지 않게 한다.
         .opacity(min(1, max(0, (abs(x) - SwipeMotion.slop) / 40)))
         .position(x: SwipeMotion.sign(x, photo: photo, in: size), y: size.height / 2)
         .allowsHitTesting(false)
