@@ -1,1 +1,2 @@
-Fixed an issue that could hide neighborhood names or show street numbers in photo locations when using Selectd in Japanese or Chinese.
+Swiping through photos now shows a softer color with no bright flash.
+Fixed an issue where a photo you restored with Undo could end up back in the trash after using the Home Screen widget.
