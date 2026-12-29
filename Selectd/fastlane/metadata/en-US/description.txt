@@ -1,0 +1,21 @@
+Selectd finds the photos worth deleting when your library is full.
+
+Similar photos
+Shots of the same scene are grouped together, so you can compare them side by side and delete the ones you don't need.
+
+Large videos
+Videos are listed from the largest down, with the size on each one.
+
+One photo at a time
+Swipe left for the trash and right to keep. Stop whenever you like and Selectd picks up at the same photo.
+
+Trips, places, and dates
+Photos are grouped by trip, by neighborhood, and by what you took on this day in past years.
+
+Home Screen widgets
+Sort one photo at a time without opening the app. There are three sizes.
+
+No accidental deletions
+Deleted photos go to the trash inside the app first. Only the ones you select there leave your library, after iOS asks you to confirm. They then stay in Recently Deleted in the Photos app for 30 days.
+
+Your photos never leave your device. Selectd only sends an approximate location to Apple Maps to look up place names. No account and no ads.

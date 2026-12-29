@@ -1,1 +1,1 @@
-You can now rate the app while using it.
+Fixed an issue that could hide neighborhood names or show street numbers in photo locations when using Selectd in Japanese or Chinese.
