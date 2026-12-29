@@ -1,80 +1,58 @@
-//
-//  PermissionRequestView.swift
-//  Selectd
-//
-//  Created by bishoe01 on 2/2/26.
-//
-
 import Photos
 import SwiftUI
 
 struct PermissionRequestView: View {
-    @Environment(PermissionManager.self) private var permissionManager
+    @Environment(PermissionManager.self) private var permission
+    @Environment(\.openURL) private var openURL
+    @State private var requesting = false
 
     var body: some View {
-        VStack(spacing: 32) {
-            Spacer()
+        VStack(spacing: 26) {
+            Image(.onboardingCat).resizable().scaledToFit()
+                .clipShape(.rect(cornerRadius: 24))
+                .frame(maxHeight: .infinity)
+                .accessibilityHidden(true)
+            Text(verbatim: "Selectd")
+                .font(.system(size: 44, weight: .semibold))
+                .tracking(-1.4)
+                .accessibilityAddTraits(.isHeader)
+            action
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 22)
+        .padding(.bottom, 12)
+        .background(Color.black.ignoresSafeArea())
+        .environment(\.colorScheme, .dark)
+    }
 
-            Image(systemName: "photo.on.rectangle.angled")
-                .font(.system(size: 80))
-                .foregroundStyle(.accent)
-
-            VStack(spacing: 12) {
-                Text("permission.title")
-                    .font(.title2)
-                    .fontWeight(.bold)
-
-                Text("permission.description")
-                    .font(.body)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            }
-
-            Spacer()
-
-            VStack(spacing: 12) {
-                if permissionManager.photoStatus == .notDetermined {
-                    Button {
-                        Task {
-                            await permissionManager.requestPhotoAccess()
-                        }
-                    } label: {
-                        Text("permission.allow")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 16)
-                    }
-                    .buttonStyle(.borderedProminent)
-                } else {
-                    VStack(spacing: 12) {
-                        Text("permission.allowInSettings")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-
-                        Button {
-                            openSettings()
-                        } label: {
-                            Text("permission.goToSettings")
-                                .font(.headline)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 8)
-                        }
-                        .buttonStyle(.glassProminent)
-                    }
+    @ViewBuilder
+    private var action: some View {
+        if permission.photoStatus == .notDetermined {
+            button("welcome.access") {
+                requesting = true
+                Task {
+                    await permission.requestPhotoAccess()
+                    requesting = false
                 }
             }
-            .padding(.horizontal, 24)
-            .padding(.bottom, 48)
+            .disabled(requesting)
+        } else {
+            VStack(spacing: 14) {
+                Text("permission.allowInSettings").font(.subheadline).foregroundStyle(.white.opacity(0.7))
+                button("permission.goToSettings") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                }
+            }
         }
     }
 
-    private func openSettings() {
-        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
-        UIApplication.shared.open(url)
+    private func button(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.headline).foregroundStyle(.black)
+                .frame(maxWidth: .infinity, minHeight: 54)
+                .background(.white, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
     }
-}
-
-#Preview("Not Determined") {
-    PermissionRequestView()
-        .environment(PermissionManager())
 }

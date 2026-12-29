@@ -2,9 +2,20 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
+	<key>CFBundleDisplayName</key>
+	<string>Selectd</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.2.6</string>
+	<string>2.0.1</string>
 	<key>CFBundleVersion</key>
-	<string>8</string>
+	<string>25</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>Launch</string>
+	</dict>
 </dict>
 </plist>

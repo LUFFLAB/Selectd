@@ -64,3 +64,7 @@ fastlane/test_output
 # macOS
 .DS_Store
 **/.DS_Store
+
+# Local simulator captures and test output
+/.audit/
+/scripts/__pycache__/

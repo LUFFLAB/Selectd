@@ -1,0 +1,23 @@
+name: Selectd checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test store checks
+        run: python3 -m unittest discover -s scripts -p test_store.py
+      - name: Check UI copy and run PhotoCleanerTests
+        run: python3 scripts/check.py

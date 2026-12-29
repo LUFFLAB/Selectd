@@ -1,225 +1,164 @@
-//
-//  DecisionManager.swift
-//  Selectd
-//
-//  Created by bishoe01 on 2/4/26.
-//
-
 import Foundation
-import Photos
 
-/// 사진 결정에 대한 추가 메타데이터
-struct PhotoDecisionMetadata: Codable {
-    var decision: PhotoDecision
-    var isFavorite: Bool = false
-    var movedToAlbumID: String? = nil
-}
-
-/// Undo를 위한 히스토리 아이템
-struct DecisionHistoryItem {
-    let assetID: String
-    let previousMetadata: PhotoDecisionMetadata
-}
-
-/// 사진에 대한 결정 상태를 관리
 @Observable
 @MainActor
 final class DecisionManager {
-    static let defaultMaxUndoCount = 30
-    static let premiumMaxUndoCount = 50
-    private static let maxUndoCountKey = "max_undo_count"
+    static let legacyKey = "photo_decisions"
+    nonisolated static let group = "group.com.finn.photoCleaner"
+    private(set) var state = DecisionState()
+    private(set) var revision = 0
+    private var trashed: Set<String> = []
+    /// 저장하지 못한 이유. 화면에서 알린다.
+    var failure: String?
 
-    private(set) var decisions: [String: PhotoDecision] = [:]
-    private(set) var decisionMetadata: [String: PhotoDecisionMetadata] = [:]
-    private(set) var currentIndex: Int = 0
+    @ObservationIgnored private let log: DecisionLog
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let previous: URL?
+    @ObservationIgnored private var writable = false
+    /// 마지막으로 읽거나 쓴 기록의 크기. 위젯이 덧붙였는지 알아본다.
+    @ObservationIgnored private var size: Int?
 
-    // Undo를 위한 히스토리 스택
-    private(set) var decisionHistory: [DecisionHistoryItem] = []
+    var decisions: [String: PhotoDecision] { state.decisions }
+    var lastChange: DecisionChange? { state.history.last }
 
-    var maxUndoCount: Int {
-        get {
-            let stored = UserDefaults.standard.integer(forKey: Self.maxUndoCountKey)
-            return stored > 0 ? stored : Self.defaultMaxUndoCount
-        }
-        set {
-            UserDefaults.standard.set(newValue, forKey: Self.maxUndoCountKey)
-        }
+    /// 앱과 위젯이 함께 쓰는 기록
+    private static let shared = (FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) ?? .applicationSupportDirectory)
+        .appending(path: "decisions.log")
+
+    convenience init() {
+        self.init(url: Self.shared, previous: .applicationSupportDirectory.appending(path: "decisions.log"))
     }
 
-    private let storageKey = "photo_decisions"
-    private let metadataStorageKey = "photo_decision_metadata"
-    
-    init() {
-        loadDecisions()
-        loadMetadata()
+    /// 앱이 예전 기록을 옮기기 전에 위젯이 빈 기록을 만들면 앞선 결정을 잃는다.
+    static func widget() -> DecisionManager? {
+        FileManager.default.fileExists(atPath: shared.path) ? DecisionManager() : nil
     }
-    
-    // MARK: - Decision Management
-    
-    /// 사진에 대한 결정 기록
-    func recordDecision(for assetID: String, decision: PhotoDecision, isFavorite: Bool = false, movedToAlbumID: String? = nil) {
-        // 이전 메타데이터 저장 (Undo용)
-        let previousMetadata = decisionMetadata[assetID] ?? PhotoDecisionMetadata(decision: .undecided)
-        
-        // 히스토리에 추가 (maxUndoCount까지만 저장)
-        let historyItem = DecisionHistoryItem(assetID: assetID, previousMetadata: previousMetadata)
-        decisionHistory.append(historyItem)
-        if decisionHistory.count > maxUndoCount {
-            decisionHistory.removeFirst()
+
+    /// previous는 위젯이 없던 버전이 기록을 두던 곳이다.
+    init(url: URL, previous: URL? = nil, defaults: UserDefaults = .standard) {
+        log = DecisionLog(url: url)
+        self.previous = previous
+        self.defaults = defaults
+        open()
+    }
+
+    func decision(for id: String) -> PhotoDecision? { state.decisions[id] }
+
+    /// 휴지통에 보이는 사진. 숫자도 화면도 여기서만 얻는다.
+    /// 사진 앱에서 지웠거나 접근할 수 없는 사진의 기록은 남겨 두고 내놓지 않는다.
+    func trashed(in assets: [String: some Any]) -> [String] { trashed.filter { assets[$0] != nil } }
+
+    @discardableResult
+    func keep(_ ids: [String]) -> Bool { set(.kept, for: ids) }
+
+    /// 보지 않은 사진은 버릴 수 없도록 SeenPhotos가 내준 사진만 받는다.
+    @discardableResult
+    func trash(_ photos: [ReviewedPhoto]) -> Bool { set(.trashed, for: photos.map(\.id)) }
+
+    /// 함께 정한 사진은 실행 취소도 한 번에 한다. 저장하지 못하면 아무것도 바꾸지 않고 false를 돌려준다.
+    private func set(_ decision: PhotoDecision, for ids: [String]) -> Bool {
+        guard ready() else { return false }
+        let changed = ids.filter { state.decisions[$0] != decision }.map { Mark(id: $0, decision: decision) }
+        return changed.isEmpty || commit(.set(changed))
+    }
+
+    @discardableResult
+    func undo() -> DecisionChange? {
+        guard ready(), let last = state.history.last, commit(.undo) else { return nil }
+        return last
+    }
+
+    /// 사진 앱에서 지운 뒤에만 부른다.
+    func forget(_ ids: [String]) {
+        guard !ids.isEmpty, ready() else { return }
+        _ = commit(.forget(ids))
+    }
+
+    /// 위젯에서 정한 것이 있으면 다시 읽는다.
+    func refresh() -> Bool {
+        guard measured != size else { return false }
+        open()
+        return true
+    }
+
+    private var measured: Int? {
+        (try? FileManager.default.attributesOfItem(atPath: log.url.path))?[.size] as? Int
+    }
+
+    /// 앞선 결정을 읽지 못했거나 쓰다가 실패했다면 다시 읽은 뒤에만 새 결정을 받는다.
+    private func ready() -> Bool {
+        if !writable { open() }
+        return writable
+    }
+
+    private func open() {
+        do {
+            var loaded = DecisionState()
+            if let previous, previous != log.url, !FileManager.default.fileExists(atPath: log.url.path), FileManager.default.fileExists(atPath: previous.path) {
+                try FileManager.default.createDirectory(at: log.url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Data(contentsOf: previous).write(to: log.url, options: .atomic)
+            }
+            if FileManager.default.fileExists(atPath: log.url.path) {
+                let (entries, complete) = try log.read()
+                for entry in entries { loaded.apply(entry) }
+                state = loaded
+                if !complete {
+                    try log.replace(with: entries)
+                } else if entries.count > DecisionLog.compactAfter {
+                    // 줄이지 못해도 원래 기록이 온전하므로 그대로 쓴다.
+                    try? log.replace(with: loaded.compacted)
+                }
+            } else {
+                var entries = [DecisionEntry.seal]
+                do { entries = try Self.migrated(from: defaults) } catch { failure = error.localizedDescription }
+                try log.replace(with: entries)
+                for entry in entries { loaded.apply(entry) }
+            }
+            state = loaded
+            writable = true
+            size = measured
+        } catch {
+            failure = error.localizedDescription
         }
-        
-        // 새로운 결정 저장
-        decisions[assetID] = decision
-        decisionMetadata[assetID] = PhotoDecisionMetadata(
-            decision: decision,
-            isFavorite: isFavorite,
-            movedToAlbumID: movedToAlbumID
-        )
-        
-        saveDecisions()
-        saveMetadata()
+        trashed = Set(state.decisions.filter { $0.value == .trashed }.keys)
+        revision += 1
     }
-    
-    /// 특정 사진의 결정 상태 가져오기
-    func getDecision(for assetID: String) -> PhotoDecision {
-        decisions[assetID] ?? .undecided
+
+    /// 예전 버전이 저장한 결정을 옮긴다. 미뤄 둔 사진은 다시 볼 사진으로 돌리고, 원래 값은 지우지 않는다.
+    static func migrated(from defaults: UserDefaults) throws -> [DecisionEntry] {
+        guard let data = defaults.data(forKey: legacyKey) else { return [.seal] }
+        let old = try JSONDecoder().decode([String: String].self, from: data)
+        var state = DecisionState()
+        state.apply(.set(old.compactMap { id, value in
+            PhotoDecision(rawValue: value).map { Mark(id: id, decision: $0) }
+        }))
+        state.apply(.seal)
+        return state.compacted
     }
-    
-    /// 임시 삭제된 사진 ID 목록
-    func getTrashedAssetIDs() -> [String] {
-        decisions
-            .filter { $0.value == .trashed }
-            .map { $0.key }
-    }
-    
-    /// 보관된 사진 ID 목록
-    func getKeptAssetIDs() -> [String] {
-        decisions
-            .filter { $0.value == .kept }
-            .map { $0.key }
-    }
-    
-    /// 아직 결정하지 않은 사진 ID 목록
-    func getUndecidedAssetIDs() -> [String] {
-        decisions
-            .filter { $0.value == .undecided }
-            .map { $0.key }
-    }
-    
-    /// 결정 취소 (초기 상태로 복구)
-    func undoDecision(for assetID: String) {
-        decisions[assetID] = .undecided
-        saveDecisions()
-    }
-    
-    /// 여러 사진 일괄 삭제 (영구 삭제 전 상태 변경)
-    func batchTrash(assetIDs: [String]) {
-        for id in assetIDs {
-            decisions[id] = .trashed
+
+    /// 파일에 남긴 뒤에만 화면의 결정을 바꾼다.
+    private func commit(_ entry: DecisionEntry) -> Bool {
+        do {
+            try log.append(entry)
+        } catch {
+            // 줄이 쓰이다 말았을 수 있으므로 다음 결정 전에 파일을 다시 읽고 정리한다.
+            writable = false
+            failure = error.localizedDescription
+            return false
         }
-        saveDecisions()
-    }
-    
-    /// 여러 사진 복구 (초기 상태로)
-    func batchRestore(assetIDs: [String]) {
-        for id in assetIDs {
-            decisions[id] = .undecided
+        size = measured
+        let touched: [String]
+        switch entry {
+        case .set(let marks): touched = marks.map(\.id)
+        case .forget(let ids): touched = ids
+        case .undo: touched = state.history.last?.ids ?? []
+        case .seal: touched = []
         }
-        saveDecisions()
-    }
-    
-    /// 결정 완전 제거 (영구 삭제 후)
-    func removeDecisions(for assetIDs: [String]) {
-        for id in assetIDs {
-            decisions.removeValue(forKey: id)
+        state.apply(entry)
+        for id in touched {
+            if state.decisions[id] == .trashed { trashed.insert(id) } else { trashed.remove(id) }
         }
-        saveDecisions()
-    }
-    
-    /// 모든 결정 초기화
-    func resetAllDecisions() {
-        decisions.removeAll()
-        decisionHistory.removeAll()
-        currentIndex = 0
-        saveDecisions()
-    }
-    
-    /// 마지막 결정 취소 (Undo)
-    /// - Returns: (assetID, 되돌려진 메타데이터)
-    func undoLastDecision() -> (assetID: String, previousMetadata: PhotoDecisionMetadata)? {
-        guard let last = decisionHistory.popLast() else { return nil }
-        
-        // 현재 메타데이터 저장 (되돌릴 내용)
-        let currentMetadata = decisionMetadata[last.assetID] ?? PhotoDecisionMetadata(decision: .kept)
-        
-        // 이전 상태로 복원
-        decisions[last.assetID] = last.previousMetadata.decision
-        decisionMetadata[last.assetID] = last.previousMetadata
-        
-        saveDecisions()
-        saveMetadata()
-        
-        return (assetID: last.assetID, previousMetadata: currentMetadata)
-    }
-    
-    /// Undo 가능 여부
-    var canUndo: Bool {
-        !decisionHistory.isEmpty
-    }
-    
-    // MARK: - Index Management
-    
-    /// 다음 사진으로 이동
-    func moveToNext() {
-        currentIndex += 1
-    }
-    
-    /// 이전 사진으로 이동
-    func moveToPrevious() {
-        if currentIndex > 0 {
-            currentIndex -= 1
-        }
-    }
-    
-    // MARK: - Persistence
-    
-    private func saveDecisions() {
-        if let encoded = try? JSONEncoder().encode(decisions) {
-            UserDefaults.standard.set(encoded, forKey: storageKey)
-        }
-    }
-    
-    private func loadDecisions() {
-        guard let data = UserDefaults.standard.data(forKey: storageKey),
-              let decoded = try? JSONDecoder().decode([String: PhotoDecision].self, from: data)
-        else {
-            return
-        }
-        decisions = decoded
-    }
-    
-    private func saveMetadata() {
-        if let encoded = try? JSONEncoder().encode(decisionMetadata) {
-            UserDefaults.standard.set(encoded, forKey: metadataStorageKey)
-        }
-    }
-    
-    private func loadMetadata() {
-        guard let data = UserDefaults.standard.data(forKey: metadataStorageKey),
-              let decoded = try? JSONDecoder().decode([String: PhotoDecisionMetadata].self, from: data)
-        else {
-            return
-        }
-        decisionMetadata = decoded
-    }
-    
-    /// 즐겨찾기 여부 확인
-    func isFavorite(for assetID: String) -> Bool {
-        decisionMetadata[assetID]?.isFavorite ?? false
-    }
-    
-    /// 이동된 앨범 ID 가져오기
-    func movedAlbumID(for assetID: String) -> String? {
-        decisionMetadata[assetID]?.movedToAlbumID
+        revision += 1
+        return true
     }
 }

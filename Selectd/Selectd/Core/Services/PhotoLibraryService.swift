@@ -1,290 +1,214 @@
-//
-//  PhotoLibraryService.swift
-//  Selectd
-//
-//  Created by bishoe01 on 2/2/26.
-//
-
 import Photos
 import UIKit
 
 @Observable
 @MainActor
-final class PhotoLibraryService: PhotoLibraryServiceProtocol {
-    private(set) var assets: [PHAsset] = []
-    private(set) var albums: [PhotoAlbum] = []
-    private let imageManager = PHCachingImageManager()
+final class PhotoLibraryService: NSObject, PHPhotoLibraryChangeObserver {
+    enum ImageSize: CGFloat { case strip = 160, cell = 420, full = 1600 }
 
-    func fetchAlbums() async {
-        var fetchedAlbums: [PhotoAlbum] = []
-        
-        // 기본 앨범
-        let allPhotosCount = PHAsset.fetchAssets(with: .image, options: nil).count
-        fetchedAlbums.append(PhotoAlbum(
-            id: "all_photos",
-            title: String(localized: "album.allPhotos"),
-            assetCollection: nil,
-            photoCount: allPhotosCount,
-            type: .allPhotos
-        ))
-        
-        // 스마트 앨범 (시스템 관리, 수동 편집 불가)
-        let smartAlbums = PHAssetCollection.fetchAssetCollections(
-            with: .smartAlbum,
-            subtype: .any,
-            options: nil
-        )
-        
-        smartAlbums.enumerateObjects { collection, _, _ in
-            let count = PHAsset.fetchAssets(in: collection, options: nil).count
-            if count > 0 {
-                fetchedAlbums.append(PhotoAlbum(
-                    id: collection.localIdentifier,
-                    title: collection.localizedTitle ?? String(localized: "album.defaultName"),
-                    assetCollection: collection,
-                    photoCount: count,
-                    type: .smartAlbum
-                ))
-            }
-        }
-        
-        // 사용자 생성 앨범 (수동 편집 가능)
-        let userAlbums = PHAssetCollection.fetchAssetCollections(
-            with: .album,
-            subtype: .any,
-            options: nil
-        )
-        
-        userAlbums.enumerateObjects { collection, _, _ in
-            let count = PHAsset.fetchAssets(in: collection, options: nil).count
-            if count > 0 {
-                // 공유 앨범인지 확인
-                let isShared = collection.assetCollectionSubtype == .albumCloudShared
-                
-                fetchedAlbums.append(PhotoAlbum(
-                    id: collection.localIdentifier,
-                    title: collection.localizedTitle ?? String(localized: "album.defaultName"),
-                    assetCollection: collection,
-                    photoCount: count,
-                    type: isShared ? .sharedAlbum : .userAlbum
-                ))
-            }
-        }
-        
-        albums = fetchedAlbums
+    private(set) var index = RollIndex()
+    private(set) var assets: [String: PHAsset] = [:]
+    private(set) var hasLoaded = false
+    private(set) var revision = 0
+    /// 보관함을 다 읽을 때마다 는다.
+    private(set) var loads = 0
+    /// 아는 동영상의 용량
+    private(set) var sizes: [String: Int64] = [:]
+    /// 최근에 찍은 것부터
+    private(set) var lookAlikes: [LookAlikes] = []
+    private(set) var hasSurveyed = false
+    @ObservationIgnored private let survey = PhotoSurvey()
+
+    @ObservationIgnored private let imageManager: PHCachingImageManager
+    @ObservationIgnored private let small = PhotoLibraryService.cache(megabytes: 48)
+    @ObservationIgnored private let large = PhotoLibraryService.cache(megabytes: 120)
+    @ObservationIgnored let seen = SeenPhotos()
+    @ObservationIgnored private var warming: [String: (turn: UUID, request: PHImageRequestID)] = [:]
+    /// iCloud에서 기기로 받아 둔 사진
+    @ObservationIgnored private var fetched: Set<String> = []
+    @ObservationIgnored private var fetching: [String: (turn: UUID, request: PHImageRequestID)] = [:]
+    @ObservationIgnored private var waiting: [String] = []
+
+    init(images: PHCachingImageManager = PHCachingImageManager()) {
+        imageManager = images
+        super.init()
     }
 
-    // 사진 가져오기 (전체 또는 특정 앨범)
-    func fetchPhotos(from album: PhotoAlbum? = nil) async {
-        let fetchOptions = PHFetchOptions()
-        fetchOptions.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
-
-        let fetchResult: PHFetchResult<PHAsset>
-        
-        if let album = album, let collection = album.assetCollection {
-            // 특정 앨범에서 가져오기
-            fetchResult = PHAsset.fetchAssets(in: collection, options: fetchOptions)
-        } else {
-            // 모든 사진 가져오기
-            fetchResult = PHAsset.fetchAssets(with: .image, options: fetchOptions)
-        }
-
-        var fetchedAssets: [PHAsset] = []
-        fetchResult.enumerateObjects { asset, _, _ in
-            fetchedAssets.append(asset)
-        }
-
-        assets = fetchedAssets
+    private static func cache(megabytes: Int) -> NSCache<NSString, UIImage> {
+        let cache = NSCache<NSString, UIImage>()
+        cache.totalCostLimit = megabytes * 1024 * 1024
+        return cache
     }
 
-    // 보여주기위한 썸네일 제조
-    func loadThumbnail(
-        for asset: PHAsset,
-        targetSize: CGSize = CGSize(width: 200, height: 200),
-        onUpdate: @escaping (UIImage?) -> Void
-    ) {
-        let options = PHImageRequestOptions()
-        options.deliveryMode = .opportunistic // 저화질 → 고화질 순서
-        options.isNetworkAccessAllowed = true
+    nonisolated func photoLibraryDidChange(_ changeInstance: PHChange) {
+        Task { @MainActor in revision += 1 }
+    }
 
-        imageManager.requestImage(
-            for: asset,
-            targetSize: targetSize,
-            contentMode: .aspectFill,
-            options: options
-        ) { image, _ in
-            Task { @MainActor in
-                onUpdate(image)
+    func refresh() { revision += 1 }
+
+    func load() async {
+        // 여러 장을 한꺼번에 바꾸면 알림이 연달아 온다.
+        if hasLoaded { try? await Task.sleep(for: .milliseconds(120)) }
+        guard !Task.isCancelled else { return }
+        let (found, index, sizes, stale) = await Self.library(replacing: assets, survey: survey)
+        guard !Task.isCancelled else { return }
+        for id in stale {
+            seen.forget(id)
+            fetched.remove(id)
+            for size in [ImageSize.strip, .cell, .full] { cache(size).removeObject(forKey: Self.key(id, size)) }
+        }
+        assets = found
+        self.index = index
+        self.sizes = sizes
+        hasLoaded = true
+        loads += 1
+    }
+
+    /// 홈에서 권할 동영상과 닮은 사진을 찾는다. 화면을 막지 않도록 다 읽은 뒤에 한다.
+    func explore() async {
+        if await survey.measure(assets), !Task.isCancelled { refresh() }
+        let days = index.days.compactMap { index.rolls[$0] }
+        await survey.lookAlikes(in: days, assets: assets) { [weak self] in self?.lookAlikes = $0 }
+        if !Task.isCancelled { hasSurveyed = true }
+    }
+
+    @concurrent
+    private static func library(replacing old: [String: PHAsset], survey: PhotoSurvey) async
+        -> ([String: PHAsset], RollIndex, sizes: [String: Int64], stale: [String]) {
+        let options = PHFetchOptions()
+        options.includeAssetSourceTypes = .typeUserLibrary
+        options.predicate = NSPredicate(format: "mediaType IN %@", [PHAssetMediaType.image.rawValue, PHAssetMediaType.video.rawValue])
+        options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
+        let result = PHAsset.fetchAssets(with: options)
+        var assets: [String: PHAsset] = [:]
+        assets.reserveCapacity(result.count)
+        var shots: [Shot] = []
+        shots.reserveCapacity(result.count)
+        result.enumerateObjects { asset, _, stop in
+            if Task.isCancelled { stop.pointee = true }
+            assets[asset.localIdentifier] = asset
+            shots.append(Shot(asset))
+        }
+        // 내용이 바뀌었거나 더는 접근할 수 없는 사진은 읽어 둔 그림도 버린다.
+        let stale = old.filter { assets[$0.key] == nil || assets[$0.key]?.modificationDate != $0.value.modificationDate }.map(\.key)
+        let sizes = await survey.sizes(of: assets)
+        return (assets, RollIndex(shots, sizes: sizes), sizes, stale)
+    }
+
+    // MARK: - 사진 읽기
+
+    private static func key(_ id: String, _ size: ImageSize) -> NSString { "\(id)#\(size.rawValue)" as NSString }
+    private func cache(_ size: ImageSize) -> NSCache<NSString, UIImage> { size == .full ? large : small }
+
+    /// 이미 읽어 둔 사진. 원하는 크기가 없으면 작은 크기라도 돌려준다.
+    func cached(_ id: String, _ size: ImageSize) -> (image: UIImage, exact: Bool)? {
+        if let image = cache(size).object(forKey: Self.key(id, size)) { return (image, true) }
+        for other in [ImageSize.full, .cell, .strip] where other != size {
+            if let image = cache(other).object(forKey: Self.key(id, other)) { return (image, other.rawValue > size.rawValue) }
+        }
+        return nil
+    }
+
+    /// 흐린 사진부터 차례로 나오고 선명한 사진이 마지막이다. 선명한 사진 없이 끝나면 받지 못한 것이다.
+    /// 받는 쪽이 그만두면 요청도 멈춘다.
+    func images(_ id: String, _ size: ImageSize) -> AsyncStream<(image: UIImage, final: Bool)> {
+        AsyncStream { continuation in
+            let request = request(id, size) { image, final in
+                if let image { continuation.yield((image, final)) }
+                if final { continuation.finish() }
             }
-        }
-    }
-    
-    // 카드뷰용 고해상도 이미지 로드
-    func loadFullSizeImage(
-        for asset: PHAsset,
-        targetSize: CGSize,
-        completion: @escaping (UIImage?) -> Void
-    ) {
-        let options = PHImageRequestOptions()
-        options.deliveryMode = .highQualityFormat
-        options.isNetworkAccessAllowed = true
-        options.isSynchronous = false
-
-        imageManager.requestImage(
-            for: asset,
-            targetSize: targetSize,
-            contentMode: .aspectFill,
-            options: options
-        ) { image, _ in
-            Task { @MainActor in
-                completion(image)
+            guard let request else { return }
+            continuation.onTermination = { [weak self] _ in
+                Task { @MainActor [weak self] in self?.cancel(request) }
             }
         }
     }
 
-    func loadCardImage(
-        for asset: PHAsset,
-        targetSize: CGSize,
-        completion: @escaping (UIImage?, Bool) -> Void
-    ) -> PHImageRequestID {
+    /// 답은 언제나 `final`로 끝난다. 답이 오지 않는 길이 있으면 기다리는 화면이 흐린 채로 멈춘다.
+    private func request(_ id: String, _ size: ImageSize, completion: @escaping (UIImage?, _ final: Bool) -> Void) -> PHImageRequestID? {
+        guard let asset = assets[id] else {
+            completion(nil, true)
+            return nil
+        }
         let options = PHImageRequestOptions()
         options.deliveryMode = .opportunistic
         options.isNetworkAccessAllowed = true
-        options.isSynchronous = false
-
-        return imageManager.requestImage(
-            for: asset,
-            targetSize: targetSize,
-            contentMode: .aspectFill,
-            options: options
-        ) { image, info in
-            let isDegraded = (info?[PHImageResultIsDegradedKey] as? Bool) ?? false
-            Task { @MainActor in completion(image, isDegraded) }
-        }
-    }
-
-    func cancelImageRequest(_ requestID: PHImageRequestID) {
-        imageManager.cancelImageRequest(requestID)
-    }
-
-    // 다음 카드이미지 프리페치
-    func prefetchImages(for assets: [PHAsset], targetSize: CGSize) {
-        let options = PHImageRequestOptions()
-        options.deliveryMode = .opportunistic
-        options.isNetworkAccessAllowed = true
-        imageManager.startCachingImages(for: assets, targetSize: targetSize,
-                                        contentMode: .aspectFill, options: options)
-    }
-
-    func stopPrefetchingImages(for assets: [PHAsset], targetSize: CGSize) {
-        imageManager.stopCachingImages(for: assets, targetSize: targetSize,
-                                       contentMode: .aspectFill, options: nil)
-    }
-    
-    // 특정 ID로 PHAsset 찾기
-    func fetchAsset(by localIdentifier: String) -> PHAsset? {
-        let result = PHAsset.fetchAssets(withLocalIdentifiers: [localIdentifier], options: nil)
-        return result.firstObject
-    }
-    
-    // 여러 ID로 PHAsset 배열 찾기
-    func fetchAssets(by localIdentifiers: [String]) -> [PHAsset] {
-        let result = PHAsset.fetchAssets(withLocalIdentifiers: localIdentifiers, options: nil)
-        var assets: [PHAsset] = []
-        result.enumerateObjects { asset, _, _ in
-            assets.append(asset)
-        }
-        return assets
-    }
-    
-    // 사진을 특정 앨범으로 이동 (실제로는 앨범에 추가)
-    func addAssetToAlbum(asset: PHAsset, album: PhotoAlbum) async throws {
-        guard let collection = album.assetCollection else {
-            throw PhotoLibraryError.invalidAlbum
-        }
-        
-        try await PHPhotoLibrary.shared().performChanges {
-            guard let albumChangeRequest = PHAssetCollectionChangeRequest(for: collection) else {
-                return
+        options.resizeMode = .fast
+        let target = CGSize(width: size.rawValue, height: size.rawValue)
+        return imageManager.requestImage(for: asset, targetSize: target, contentMode: .aspectFit, options: options) { [weak self] image, info in
+            let degraded = (info?[PHImageResultIsDegradedKey] as? Bool) ?? false
+            let cancelled = (info?[PHImageCancelledKey] as? Bool) ?? false
+            let failed = cancelled || info?[PHImageErrorKey] != nil
+            Task { @MainActor [weak self] in
+                // 그사이 사진 앱에서 편집했으면 편집 전 사진을 쓰지 않는다.
+                guard let current = self?.assets[id], current.modificationDate == asset.modificationDate else {
+                    completion(nil, true)
+                    return
+                }
+                if !degraded, !failed, let image, let pixels = image.cgImage {
+                    self?.cache(size).setObject(image, forKey: Self.key(id, size), cost: pixels.bytesPerRow * pixels.height)
+                }
+                failed ? completion(nil, true) : completion(image, !degraded)
             }
-            albumChangeRequest.addAssets([asset] as NSArray)
         }
     }
-    
-    // 사진에 즐겨찾기 마킹
-    func markAsFavorite(asset: PHAsset) async throws {
-        try await PHPhotoLibrary.shared().performChanges {
-            let request = PHAssetChangeRequest(for: asset)
-            request.isFavorite = true
-        }
-    }
-    
-    // 즐겨찾기 해제
-    func unmarkAsFavorite(asset: PHAsset) async throws {
-        try await PHPhotoLibrary.shared().performChanges {
-            let request = PHAssetChangeRequest(for: asset)
-            request.isFavorite = false
-        }
-    }
-    
-    // 앨범에서 사진 제거
-    func removeAssetFromAlbum(asset: PHAsset, album: PhotoAlbum) async throws {
-        guard let collection = album.assetCollection else {
-            throw PhotoLibraryError.invalidAlbum
-        }
-        
-        try await PHPhotoLibrary.shared().performChanges {
-            guard let albumChangeRequest = PHAssetCollectionChangeRequest(for: collection) else {
-                return
-            }
-            albumChangeRequest.removeAssets([asset] as NSArray)
-        }
-    }
-    
-    // 앨범 삭제
-    func deleteAlbum(_ album: PhotoAlbum) async throws {
-        guard let collection = album.assetCollection else {
-            throw PhotoLibraryError.invalidAlbum
-        }
-        
-        try await PHPhotoLibrary.shared().performChanges {
-            PHAssetCollectionChangeRequest.deleteAssetCollections([collection] as NSArray)
-        }
-    }
-    
-    // 새 앨범 생성
-    func createAlbum(title: String) async throws -> PhotoAlbum {
-        var localIdentifier: String?
-        
-        try await PHPhotoLibrary.shared().performChanges {
-            let request = PHAssetCollectionChangeRequest.creationRequestForAssetCollection(withTitle: title)
-            localIdentifier = request.placeholderForCreatedAssetCollection.localIdentifier
-        }
-        
-        guard let identifier = localIdentifier else {
-            throw PhotoLibraryError.albumCreationFailed
-        }
-        
-        // 생성된 앨범 가져오기
-        let fetchResult = PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: [identifier], options: nil)
-        guard let collection = fetchResult.firstObject else {
-            throw PhotoLibraryError.albumCreationFailed
-        }
-        
-        // 생성된 앨범을 PhotoAlbum으로 변환
-        let count = PHAsset.fetchAssets(in: collection, options: nil).count
-        return PhotoAlbum(
-            id: collection.localIdentifier,
-            title: title,
-            assetCollection: collection,
-            photoCount: count,
-            type: .userAlbum
-        )
-    }
-}
 
-enum PhotoLibraryError: Error {
-    case invalidAlbum
-    case permissionDenied
-    case albumCreationFailed
+    private func cancel(_ request: PHImageRequestID) { imageManager.cancelImageRequest(request) }
+
+    /// 곧 볼 사진만 미리 읽고, 지나간 요청은 멈춘다.
+    func warm(_ ids: [String], _ size: ImageSize) {
+        let wanted = Set(ids.map { "\($0)#\(size.rawValue)" })
+        for (key, warm) in warming where key.hasSuffix("#\(size.rawValue)") && !wanted.contains(key) {
+            cancel(warm.request)
+            warming[key] = nil
+        }
+        for id in ids {
+            let key = "\(id)#\(size.rawValue)"
+            guard warming[key] == nil, cache(size).object(forKey: key as NSString) == nil else { continue }
+            let turn = UUID()
+            let request = request(id, size) { [weak self] _, final in
+                // 멈춘 요청의 늦은 답이 새 요청을 지우지 않게 한다.
+                if final, self?.warming[key]?.turn == turn { self?.warming[key] = nil }
+            }
+            if let request { warming[key] = (turn, request) }
+        }
+    }
+
+    /// 한참 뒤에 볼 사진까지 iCloud에서 받아 둔다. 한 장에 0.4초쯤 걸려 보기 직전에 받으면 흐린 사진이 먼저 보인다.
+    /// 받은 파일은 기기에 남으므로 메모리에는 올리지 않는다.
+    func fetchAhead(_ ids: [String]) {
+        let wanted = Set(ids)
+        for (id, fetch) in fetching where !wanted.contains(id) {
+            cancel(fetch.request)
+            fetching[id] = nil
+        }
+        var added = fetched.union(fetching.keys)
+        waiting = ids.filter { added.insert($0).inserted }
+        fetchNext()
+    }
+
+    /// 한꺼번에 받으면 지금 보는 사진이 늦어지므로 가까운 순서대로 세 장씩만 받는다.
+    private func fetchNext() {
+        while fetching.count < 3, !waiting.isEmpty {
+            let id = waiting.removeFirst()
+            guard let asset = assets[id] else { continue }
+            let options = PHImageRequestOptions()
+            options.deliveryMode = .highQualityFormat
+            options.isNetworkAccessAllowed = true
+            options.resizeMode = .fast
+            let side = ImageSize.full.rawValue
+            let turn = UUID()
+            let request = imageManager.requestImage(for: asset, targetSize: CGSize(width: side, height: side), contentMode: .aspectFit,
+                                                     options: options) { [weak self] image, info in
+                let arrived = image != nil && info?[PHImageErrorKey] == nil && info?[PHImageCancelledKey] as? Bool != true
+                Task { @MainActor [weak self] in
+                    guard let self, fetching[id]?.turn == turn else { return }
+                    if arrived { fetched.insert(id) }
+                    fetching[id] = nil
+                    fetchNext()
+                }
+            }
+            fetching[id] = (turn, request)
+        }
+    }
 }

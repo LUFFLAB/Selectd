@@ -1,0 +1,433 @@
+import SwiftUI
+
+/// 화면을 채우는 사진 한 장. 맨 위에 있는 영상만 재생한다.
+private struct CardView: View {
+    let shot: Shot
+    let size: CGSize
+    /// 앞 사진 뒤에 깔려 있으면 false
+    let isShown: Bool
+    var live = false
+    var held = false
+    var muted = Binding.constant(true)
+
+    var body: some View {
+        let rect = shot.rect(in: size)
+        ZStack {
+            if shot.kind == .video, live {
+                ClipStage(shot: shot, stage: size, held: held, muted: muted).transition(.identity)
+            } else {
+                ShotImage(id: shot.id, size: .full, isShown: isShown)
+                    .frame(width: rect.width, height: rect.height)
+                    .position(x: rect.midX, y: rect.midY)
+                    .transition(.identity)
+            }
+        }
+        .frame(width: size.width, height: size.height)
+    }
+}
+
+/// 손에서 놓인 사진. 놓은 자리와 속도를 이어받아 혼자 날아가므로 다음 사진이 기다리지 않는다.
+private struct Flight: Identifiable {
+    let id = UUID()
+    let shot: Shot
+    let from: CGSize
+    let to: CGSize
+    let anchor: UnitPoint
+    /// 남은 거리를 1로 본 처음 속도
+    let speed: Double
+}
+
+private struct FlightView: View {
+    let flight: Flight
+    let size: CGSize
+    let done: () -> Void
+    @State private var away = false
+
+    var body: some View {
+        let place = away ? flight.to : flight.from
+        CardView(shot: flight.shot, size: size, isShown: false)
+            .rotationEffect(SwipeMotion.tilt(place.width, anchor: flight.anchor, in: size), anchor: flight.anchor)
+            .offset(place)
+            .allowsHitTesting(false)
+            .onAppear {
+                withAnimation(.interpolatingSpring(mass: 1, stiffness: 130, damping: 22, initialVelocity: flight.speed)) { away = true }
+            }
+            .task {
+                try? await Task.sleep(for: .milliseconds(600))
+                done()
+            }
+    }
+}
+
+struct FeedStage: View {
+    /// 되돌린 사진이 들어올 쪽
+    struct Comeback: Equatable {
+        let id = UUID()
+        let side: CGFloat
+    }
+
+    let model: FeedModel
+    let active: Bool
+    let comeback: Comeback?
+    let onPinch: () -> Void
+    @Environment(PhotoLibraryService.self) private var photos
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+
+    private enum Touch: Equatable { case idle, pending, card, look, ignored }
+
+    @State private var touch = Touch.idle
+    @State private var drag = CGSize.zero
+    @State private var anchor = UnitPoint.top
+    @State private var armed = false
+    /// 손으로 밀 때만 결과를 보여 준다. 되돌아오는 사진에는 붙이지 않는다.
+    @State private var showsEdge = false
+    /// 빠르게 튕겨도 어느 쪽으로 정했는지 보이도록 놓은 뒤 잠깐 남는 색. 왼쪽이 음수다.
+    @State private var glow: CGFloat = 0
+    @State private var flights: [Flight] = []
+    /// 손을 댔을 때 보던 사진. 그사이 사진이 바뀌면 그 손짓은 버린다.
+    @State private var began: String?
+    @State private var look: CGPoint?
+    @State private var hold: Task<Void, Never>?
+    @State private var zoom: CGFloat = 1
+    @State private var pinching = false
+    @State private var zoomAnchor = UnitPoint.center
+    @State private var held = false
+    @State private var muted = true
+    @GestureState private var touching = false
+    @GestureState private var magnifying = false
+
+    var body: some View {
+        GeometryReader { proxy in
+            let size = proxy.size
+            ZStack {
+                deck(size)
+                ForEach(flights) { flight in
+                    FlightView(flight: flight, size: size) { flights.removeAll { $0.id == flight.id } }
+                }
+                SwipeWash(left: true, reach: max(showsEdge ? -drag.width / size.width : 0, -glow), armed: armed, width: size.width)
+                SwipeWash(left: false, reach: max(showsEdge ? drag.width / size.width : 0, glow), armed: armed, width: size.width)
+            }
+            .frame(width: size.width, height: size.height)
+            .contentShape(Rectangle())
+            .gesture(stroke(in: size))
+            .simultaneousGesture(magnify)
+            .onChange(of: touching) { _, on in
+                // 전화나 알림이 손짓을 가로채면 onEnded가 오지 않는다.
+                if !on { Task { if !touching, touch != .idle { cancel() } } }
+            }
+            .onChange(of: magnifying) { _, on in
+                if !on { Task { if !magnifying, pinching { endPinch() } } }
+            }
+            .onChange(of: comeback) { _, comeback in
+                if let comeback { enter(from: comeback.side, in: size) }
+            }
+            .onChange(of: active) { _, on in
+                if !on { cancel() }
+            }
+            .onChange(of: reduceMotion) { _, on in
+                if on { flights.removeAll() }
+            }
+            .task(id: active && !reduceMotion && !voiceOver) { await nudge() }
+        }
+    }
+
+    private func progress(_ size: CGSize) -> CGFloat { SwipeMotion.progress(drag, in: size) }
+
+    /// 다음 사진은 뒤에 깔려 있다가 앞 사진이 비켜난 만큼 밝아지고 커진다.
+    private func deck(_ size: CGSize) -> some View {
+        let current = model.current
+        let shots = [model.upcoming, current].compactMap { $0 }
+        let lift = min(1, abs(drag.width) / (size.width * 0.5))
+        return ForEach(shots) { shot in
+            let top = shot == current
+            let shown = top && active
+            CardView(shot: shot, size: size, isShown: shown, live: shown, held: held, muted: $muted)
+                .scaleEffect(top ? zoom : (reduceMotion ? 1 : 0.9 + 0.05 * lift), anchor: top ? zoomAnchor : .center)
+                .opacity(top ? 1 : min(1, lift * 2.4))
+                .rotationEffect(top && !reduceMotion ? SwipeMotion.tilt(drag.width, anchor: anchor, in: size) : .zero, anchor: anchor)
+                .offset(top ? drag : .zero)
+                .transition(.identity)
+                .accessibilityElement(children: shot.kind == .video ? .contain : .ignore)
+                .accessibilityLabel(String(localized: shot.kind == .video ? "video.item" : "photo.item"))
+                .accessibilityValue(shot.date?.formatted(date: .abbreviated, time: .shortened) ?? "")
+                .accessibilityAddTraits(.isImage)
+                .accessibilityActions {
+                    Button("library.keep") { if canAct(on: shot) { send(.kept, in: size) } }
+                    Button("common.delete") { if canAct(on: shot) { send(.trashed, in: size) } }
+                    if model.hasPrevious {
+                        Button("feed.previous") { if canAct(on: shot) { previous(in: size) } }
+                    }
+                }
+                .accessibilityHidden(!shown)
+        }
+    }
+
+    private func canAct(on shot: Shot) -> Bool {
+        active && !model.isFinished && !pinching && touch == .idle && model.current?.id == shot.id
+    }
+
+    // MARK: - 한 손가락
+
+    private func stroke(in size: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .updating($touching) { _, on, _ in on = true }
+            .onChanged { value in changed(value, in: size) }
+            .onEnded { value in ended(value, in: size) }
+    }
+
+    private func changed(_ value: DragGesture.Value, in size: CGSize) {
+        guard active, !pinching else { return }
+        if touch == .idle {
+            touch = .pending
+            began = model.current?.id
+            beginHold(at: value.startLocation, in: size)
+        }
+        if model.current?.id != began, touch != .ignored {
+            cancel()
+            touch = .ignored
+        }
+        if touch == .pending, SwipeMotion.moves(value.translation) {
+            hold?.cancel()
+            anchor = UnitPoint(x: value.startLocation.x / size.width, y: value.startLocation.y / size.height)
+            touch = .card
+            showsEdge = true
+        }
+        switch touch {
+        case .card:
+            drag = value.translation
+            // 경계에서 손이 떨려도 진동이 되풀이되지 않게 풀리는 자리를 더 안쪽에 둔다.
+            let ready = progress(size) >= (armed ? 0.78 : 1)
+            if ready != armed {
+                armed = ready
+                if ready { Haptic.armed.play() }
+            }
+        case .look:
+            moveLook(to: value.location, in: size)
+        default: break
+        }
+    }
+
+    private func ended(_ value: DragGesture.Value, in size: CGSize) {
+        hold?.cancel()
+        guard active, !pinching, model.current?.id == began else {
+            cancel()
+            return
+        }
+        switch touch {
+        case .pending: tap(at: value.location, in: size)
+        case .card:
+            if let decision = SwipeMotion.result(value.translation, predicted: value.predictedEndTranslation, in: size) {
+                send(decision, velocity: value.velocity, in: size)
+            } else {
+                settle(value.velocity)
+            }
+        case .look: endLook()
+        default: break
+        }
+        touch = .idle
+        armed = false
+    }
+
+    private func cancel() {
+        hold?.cancel()
+        if touch == .look { endLook() }
+        settle(.zero)
+        touch = .idle
+        armed = false
+    }
+
+    /// 덜 민 사진은 살짝 지나쳤다가 제자리에 붙는다.
+    private func settle(_ velocity: CGSize) {
+        guard drag != .zero else { return }
+        let distance = -drag.width
+        let speed = abs(distance) > 8 ? max(-12, min(12, velocity.width / distance)) : 0
+        withAnimation(reduceMotion ? nil
+            : .interpolatingSpring(mass: 1, stiffness: 320, damping: 21, initialVelocity: speed)) {
+            drag = .zero
+        }
+    }
+
+    private func tap(at point: CGPoint, in size: CGSize) {
+        guard point.x < size.width * 0.28 else {
+            anchor = UnitPoint(x: 0.5, y: 0.2)
+            send(.kept, in: size)
+            return
+        }
+        previous(in: size)
+    }
+
+    private func previous(in size: CGSize) {
+        guard model.hasPrevious else {
+            settle(.zero)
+            return
+        }
+        model.previous()
+        Haptic.pass.play()
+        enter(from: 1, in: size)
+    }
+
+    /// 버리면 왼쪽, 남기면 오른쪽으로 나간다. 저장하지 못하면 제자리로 돌아온다.
+    private func send(_ decision: PhotoDecision, velocity: CGSize = .zero, in size: CGSize) {
+        guard let shot = model.current else {
+            settle(velocity)
+            return
+        }
+        let side: CGFloat = decision == .trashed ? -1 : 1
+        let from = drag
+        let ran = armed
+        var moved = false
+        withAnimation(reduceMotion ? nil : .spring(duration: 0.38, bounce: 0.3)) {
+            moved = decision == .trashed ? model.trash() : model.pass()
+            if moved { drag = .zero }
+        }
+        guard moved else {
+            settle(velocity)
+            return
+        }
+        // 기준을 넘을 때 이미 울렸으면 놓을 때는 울리지 않는다.
+        if !ran { (decision == .trashed ? Haptic.drop : .pass).play() }
+        if velocity != .zero || decision == .trashed {
+            glow = side * max(0.45, min(1, abs(from.width) / size.width))
+            withAnimation(.easeOut(duration: 0.45)) { glow = 0 }
+        }
+        guard !reduceMotion else { return }
+        let reach = size.width * 1.55 - side * from.width
+        let speed = min(3600, max(1100, side * velocity.width))
+        let slope = velocity == .zero ? -0.06 : max(-0.7, min(0.7, velocity.height / max(300, abs(velocity.width))))
+        flights.append(Flight(shot: shot, from: from,
+                              to: CGSize(width: side * size.width * 1.55, height: from.height + slope * reach),
+                              anchor: anchor, speed: speed / reach))
+    }
+
+    /// 나갔던 쪽에서 돌아와 자리를 잡는다.
+    private func enter(from side: CGFloat, in size: CGSize) {
+        guard !reduceMotion else { return }
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) {
+            showsEdge = false
+            anchor = UnitPoint(x: 0.5, y: 0.2)
+            drag = CGSize(width: side * size.width * 1.15, height: -20)
+        }
+        Task {
+            try? await Task.sleep(for: .milliseconds(17))
+            guard touch == .idle || touch == .pending else { return }
+            withAnimation(.spring(duration: 0.42, bounce: 0.24)) { drag = .zero }
+        }
+    }
+
+    /// 처음 한 번, 사진이 좌우로 살짝 움직이며 버리기와 남기기를 보여 준다. 손을 대면 멈춘다.
+    private func nudge() async {
+        let key = "deck_nudged"
+        guard active, !reduceMotion, !voiceOver, !UserDefaults.standard.bool(forKey: key) else { return }
+        try? await Task.sleep(for: .milliseconds(700))
+        for x in [-80, 80, 0] as [CGFloat] {
+            if Task.isCancelled { settle(.zero) }
+            guard !Task.isCancelled, touch == .idle, let shot = model.current, photos.seen.photo(shot.id) != nil else { return }
+            UserDefaults.standard.set(true, forKey: key)
+            showsEdge = true
+            withAnimation(.spring(duration: 0.55, bounce: 0.2)) { drag = CGSize(width: x, height: 0) }
+            try? await Task.sleep(for: .milliseconds(720))
+        }
+    }
+
+    // MARK: - 누르고 크게 보기
+
+    private func beginHold(at point: CGPoint, in size: CGSize) {
+        hold?.cancel()
+        hold = Task {
+            try? await Task.sleep(for: .milliseconds(240))
+            guard !Task.isCancelled, touch == .pending, let shot = model.current else { return }
+            if shot.kind == .video {
+                held = true
+            } else {
+                let rect = shot.rect(in: size)
+                zoomAnchor = UnitPoint(x: min(rect.maxX, max(rect.minX, point.x)) / size.width,
+                                       y: min(rect.maxY, max(rect.minY, point.y)) / size.height)
+                withAnimation(reduceMotion ? nil : .snappy(duration: 0.24)) { zoom = 2.6 }
+            }
+            settle(.zero)
+            look = point
+            touch = .look
+            Haptic.check.play()
+        }
+    }
+
+    /// 손가락을 옮기면 그쪽이 보이도록 확대한 자리를 따라 옮긴다.
+    private func moveLook(to point: CGPoint, in size: CGSize) {
+        guard let last = look, !held else { return }
+        zoomAnchor = UnitPoint(x: min(1, max(0, zoomAnchor.x + (point.x - last.x) / size.width * 1.6)),
+                               y: min(1, max(0, zoomAnchor.y + (point.y - last.y) / size.height * 1.6)))
+        look = point
+    }
+
+    private func endLook() {
+        look = nil
+        held = false
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.24)) { zoom = 1 }
+    }
+
+    // MARK: - 두 손가락
+
+    private var magnify: some Gesture {
+        MagnifyGesture(minimumScaleDelta: 0.03)
+            .updating($magnifying) { _, on, _ in on = true }
+            .onChanged { value in
+                if !pinching {
+                    pinching = true
+                    cancel()
+                    touch = .ignored
+                    zoomAnchor = value.magnification < 1 ? .center : value.startAnchor
+                }
+                zoom = min(5, max(0.5, value.magnification))
+            }
+            .onEnded { value in
+                if active, value.magnification < 0.8 { onPinch() }
+                endPinch()
+            }
+    }
+
+    private func endPinch() {
+        pinching = false
+        // 먼저 뗀 손가락 뒤에 남은 손가락이 새 손짓을 시작하지 않게 한다.
+        touch = touching ? .ignored : .idle
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.28)) { zoom = 1 }
+    }
+}
+
+/// 미는 쪽 화면에 색이 번진다. 멀리 밀수록 넓고 진해지고, 놓으면 그대로 될 만큼 밀었을 때 표시가 커진다.
+private struct SwipeWash: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let left: Bool
+    /// 화면 너비에 견준 거리
+    let reach: CGFloat
+    let armed: Bool
+    let width: CGFloat
+
+    var body: some View {
+        let on = min(1, max(0, reach) / 0.45)
+        let color: Color = left ? .red : .green
+        let full = armed && reach > 0
+        ZStack(alignment: left ? .leading : .trailing) {
+            LinearGradient(stops: [.init(color: color.opacity(0.92), location: 0), .init(color: color.opacity(0.5), location: 0.4),
+                                   .init(color: color.opacity(0), location: 1)],
+                           startPoint: left ? .leading : .trailing, endPoint: left ? .trailing : .leading)
+                .frame(width: reduceMotion ? width : width * (0.35 + 0.65 * on))
+                // 위아래 버튼 뒤까지 끊기지 않고 이어진다.
+                .padding(.vertical, -240)
+            Image(systemName: left ? "trash.fill" : "checkmark")
+                .font(.system(size: 34, weight: .bold))
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.25), radius: 6)
+                .scaleEffect(reduceMotion ? 1 : (full ? 1.3 : 0.75 + 0.25 * on))
+                .animation(reduceMotion ? nil : .spring(duration: 0.26, bounce: 0.5), value: full)
+                .padding(.horizontal, 30)
+                .offset(x: reduceMotion ? 0 : (left ? -1 : 1) * 60 * (1 - on))
+        }
+        .opacity(on)
+        .frame(maxWidth: .infinity, alignment: left ? .leading : .trailing)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}

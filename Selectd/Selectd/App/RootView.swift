@@ -1,31 +1,22 @@
-//
-//  RootView.swift
-//  Selectd
-//
-//  Created by bishoe01 on 2/2/26.
-//
-
 import SwiftUI
 
 struct RootView: View {
-    @Environment(PermissionManager.self) private var permissionManager
-    
-    @State private var hasCompletedOnboarding = UserDefaults.standard.bool(forKey: "hasCompletedOnboarding")
+    @Environment(PermissionManager.self) private var permission
+    @Environment(DecisionManager.self) private var decisions
+    @Environment(PhotoLibraryService.self) private var photos
+    @Environment(\.scenePhase) private var scene
+    @AppStorage("appearance") private var appearance = AppAppearance.system
 
     var body: some View {
         Group {
-            if !hasCompletedOnboarding {
-                OnboardingView(isOnboardingComplete: $hasCompletedOnboarding)
-            } else if permissionManager.hasPhotoAccess {
-                MainTabView()
+            if permission.hasPhotoAccess {
+                MainView(decisions: decisions, seen: photos.seen)
             } else {
-                PermissionRequestView()
+                PermissionRequestView().preferredColorScheme(appearance.scheme)
             }
         }
+        .onChange(of: scene) { _, phase in
+            if phase == .active { permission.refresh() }
+        }
     }
-}
-
-#Preview {
-    RootView()
-        .environment(PermissionManager())
 }

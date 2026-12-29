@@ -1,344 +1,161 @@
-//
-//  TrashView.swift
-//  Selectd
-//
-//  Created by bishoe01 on 2/4/26.
-//
-
 import Photos
 import SwiftUI
 
+/// 앱 휴지통. 사진 앱의 원본은 여기서 확인한 뒤에만 지운다.
 struct TrashView: View {
-    @Environment(PhotoLibraryService.self) private var photoService
-    @Environment(DecisionManager.self) private var decisionManager
-    @Environment(TrashManager.self) private var trashManager
-    
-    @State private var viewModel: TrashViewModel?
-    
-    private let columns = [
-        GridItem(.flexible(), spacing: 2),
-        GridItem(.flexible(), spacing: 2),
-        GridItem(.flexible(), spacing: 2)
-    ]
-    
+    @Environment(PhotoLibraryService.self) private var photos
+    @Environment(DecisionManager.self) private var decisions
+    @Environment(TrashManager.self) private var trash
+    @State private var selecting = false
+    @State private var selection: Set<String> = []
+    @State private var preview: Shot?
+    @State private var muted = true
+    @Namespace private var thumbnails
+    @State private var error: String?
+    @State private var items: [Shot] = []
+    @State private var width: CGFloat = 0
+
+    private static let gap: CGFloat = 2
+    private static let columns = 3
+
+    private func gather() {
+        items = decisions.trashed(in: photos.assets).compactMap { photos.assets[$0].map(Shot.init) }
+            .sorted { ($0.date ?? .distantPast, $0.id) > ($1.date ?? .distantPast, $1.id) }
+        // 고른 사진이 하나라도 사라지면 남은 사진만 지우지 않고 다시 고르게 한다.
+        if !selection.isSubset(of: items.map(\.id)) { selection = [] }
+        if let preview, !items.contains(where: { $0.id == preview.id }) { self.preview = nil }
+        if items.isEmpty { selecting = false }
+    }
+
     var body: some View {
         NavigationStack {
             Group {
-                if let viewModel = viewModel {
-                    contentView(viewModel: viewModel)
-                        
+                if items.isEmpty {
+                    ContentUnavailableView("trash.empty", systemImage: "trash")
                 } else {
-                    ProgressView()
+                    grid
                 }
             }
-            .navigationTitle("tab.trash")
-            .toolbar {
-                if let viewModel = viewModel, viewModel.hasPhotos {
-                    ToolbarItem(placement: .topBarLeading) {
-                        selectAllButton(viewModel: viewModel)
-                    }
-                    
-                    ToolbarItem(placement: .topBarTrailing) {
-                        editButton(viewModel: viewModel)
-                    }
-                }
-            }
-            .toolbar(viewModel?.isEditMode == true ? .hidden : .visible, for: .tabBar)
-            .task {
-                if viewModel == nil {
-                    viewModel = TrashViewModel(
-                        photoService: photoService,
-                        decisionManager: decisionManager,
-                        trashManager: trashManager
-                    )
-                }
-                await viewModel?.loadTrashedPhotos()
-            }
-            .fullScreenCover(item: Binding(
-                get: { viewModel?.selectedPhotoForViewing },
-                set: { if let viewModel = viewModel { viewModel.selectedPhotoForViewing = $0 } }
-            )) { photoItem in
-                FullScreenPhotoViewer(photoItem: photoItem)
-            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .background(Color.canvas)
+            .navigationTitle(selection.isEmpty ? String(localized: "tab.trash") : Tally(selection.count, of: items).selected)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { if !items.isEmpty { toolbar } }
+            .toolbarVisibility(selecting ? .hidden : .automatic, for: .tabBar)
+            .disabled(trash.isDeleting)
+            .overlay { if trash.isDeleting { ProgressView() } }
+            .photoError($error)
         }
-
-        .safeAreaInset(edge: .bottom) {
-            if let viewModel = viewModel, viewModel.isEditMode && viewModel.hasSelection {
-                customToolbar(viewModel: viewModel)
+        .tint(.primary)
+        .fullScreenCover(item: $preview, onDismiss: { muted = true }) { shot in
+            Group {
+                if shot.kind == .video {
+                    GeometryReader { proxy in
+                        ClipStage(shot: shot, stage: proxy.size, held: false, muted: $muted)
+                    }
+                } else {
+                    Color.black
+                        .overlay { ShotImage(id: shot.id, size: .full) }
+                        .onTapGesture { preview = nil }
+                        .accessibilityLabel(label(shot))
+                        .accessibilityAddTraits(.isImage)
+                }
             }
+            .background(Color.black)
+            .overlay(alignment: .topTrailing) {
+                Button("common.close", systemImage: "xmark") { preview = nil }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    .controlSize(.large)
+                    .padding()
+            }
+            .accessibilityAction(.escape) { preview = nil }
+            .preferredColorScheme(.dark)
+            .navigationTransition(.zoom(sourceID: shot.id, in: thumbnails))
+        }
+        .onChange(of: decisions.revision, initial: true) { gather() }
+        .onChange(of: photos.loads) { gather() }
+    }
+
+    private var grid: some View {
+        let side = max(1, (width - Self.gap * CGFloat(Self.columns - 1)) / CGFloat(Self.columns))
+        return ScrollView {
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(side), spacing: Self.gap), count: Self.columns), alignment: .leading, spacing: Self.gap) {
+                ForEach(items) { shot in cell(shot).frame(width: side, height: side) }
+            }
+            .gesture(PhotoRangeGesture(ids: items.map(\.id), pitch: side + Self.gap, rowPitch: side + Self.gap, columns: Self.columns, selection: Binding(
+                get: { selection },
+                set: { value in
+                    guard value != selection else { return }
+                    selection = value
+                    if !value.isEmpty { selecting = true }
+                    Haptic.check.play()
+                }
+            )))
         }
     }
-    
-    // MARK: - Content View
-    
-    @ViewBuilder
-    private func contentView(viewModel: TrashViewModel) -> some View {
-        if !viewModel.hasPhotos {
-            emptyStateView
+
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        if selecting {
+            let all = selection.count == items.count
+            PickToolbar(isPicking: !selection.isEmpty, isAll: all, cancel: {
+                selecting = false
+                selection = []
+            }, selectAll: { selection = all ? [] : Set(items.map(\.id)) }, delete: { delete(items.map(\.id).filter(selection.contains)) })
         } else {
-            ScrollView {
-                LazyVGrid(columns: columns, spacing: 2) {
-                    ForEach(viewModel.trashedPhotoItems) { photoItem in
-                        TrashedPhotoCell(
-                            photoItem: photoItem,
-                            isSelected: viewModel.selectedAssetIDs.contains(photoItem.id),
-                            isEditMode: viewModel.isEditMode
-                        )
-                        .onTapGesture {
-                            viewModel.handlePhotoTap(photoItem)
-                        }
-                    }
-                }
-                .safeAreaPadding(.bottom, 70)
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("common.select") { selecting = true }
             }
         }
     }
-    
-    // MARK: - Empty State
-    
-    @ViewBuilder
-    private var emptyStateView: some View {
-        VStack(spacing: 20) {
-            Image(systemName: "trash")
-                .font(.system(size: 80))
-                .foregroundStyle(.secondary)
-            Text("trash.empty")
-                .font(.title3)
-                .foregroundStyle(.secondary)
-        }
+
+    private func label(_ shot: Shot) -> String {
+        shot.date?.formatted(date: .abbreviated, time: .shortened) ?? String(localized: "photo.item")
     }
-    
-    // MARK: - Toolbar Buttons
-    
-    @ViewBuilder
-    private func selectAllButton(viewModel: TrashViewModel) -> some View {
-        if viewModel.isEditMode {
-            Button {
-                withAnimation {
-                    viewModel.toggleSelectAll()
-                }
-            } label: {
-                Text(viewModel.isAllSelected ? String(localized: "trash.deselectAll") : String(localized: "trash.selectAll"))
-            }
-        }
-    }
-    
-    @ViewBuilder
-    private func editButton(viewModel: TrashViewModel) -> some View {
-        Button {
-            withAnimation {
-                viewModel.toggleEditMode()
-            }
+
+    private func cell(_ shot: Shot) -> some View {
+        let on = selection.contains(shot.id)
+        return Button {
+            if selection.remove(shot.id) == nil { selection.insert(shot.id) }
+            selecting = true
+            Haptic.check.play()
         } label: {
-            Text(viewModel.isEditMode ? String(localized: "common.done") : String(localized: "common.select"))
+            Color.clear.aspectRatio(1, contentMode: .fit)
+                .overlay { ShotImage(id: shot.id, size: .cell, fill: true) }
+                .checked(on)
+                .overlay(alignment: .bottomLeading) { if shot.kind == .video { VideoLength(id: shot.id) } }
+                .clipped()
+                .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .matchedTransitionSource(id: shot.id, in: thumbnails)
+        .highPriorityGesture(LongPressGesture().onEnded { _ in preview = shot })
+        .accessibilityLabel(label(shot))
+        .accessibilityAction(named: "photo.preview") { preview = shot }
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
-    
-    // MARK: - Custom Toolbar (Apple Photos Style)
-    
-    @ViewBuilder
-    private func customToolbar(viewModel: TrashViewModel) -> some View {
-        HStack(spacing: 0) {
-            // 복구 버튼
-            Button {
-                withAnimation {
-                    viewModel.restoreSelected()
-                }
-            } label: {
-                VStack(spacing: 4) {
-                    Image(systemName: "arrow.uturn.backward")
-                        .font(.title3)
-                    Text("trash.restore")
-                        .font(.caption)
-                }
-                .frame(maxWidth: .infinity)
-                .foregroundStyle(.blue)
-            }
-            
-            // 중앙 텍스트
-            Text(viewModel.selectionText)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity)
-            
-            // 삭제 버튼
-            Button {
-                Task {
-                    await viewModel.permanentlyDeleteSelected()
-                }
-            } label: {
-                VStack(spacing: 4) {
-                    Image(systemName: "trash")
-                        .font(.title3)
-                    Text("common.delete")
-                        .font(.caption)
-                }
-                .frame(maxWidth: .infinity)
-                .foregroundStyle(.red)
-            }
-        }
-        .padding(.vertical, 12)
-        .background(Color(.systemBackground))
-        .overlay(alignment: .top) {
-            Divider()
-        }
-    }
-}
 
-// MARK: - Trashed Photo Cell
-
-struct TrashedPhotoCell: View {
-    @Environment(PhotoLibraryService.self) private var photoService
-    
-    let photoItem: PhotoItem
-    let isSelected: Bool
-    let isEditMode: Bool
-    
-    @State private var thumbnail: UIImage?
-    
-    var body: some View {
-        GeometryReader { geometry in
-            ZStack {
-                if let thumbnail {
-                    Image(uiImage: thumbnail)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                        .clipped()
-                } else {
-                    Rectangle()
-                        .fill(Color.gray.opacity(0.3))
-                    
-                    ProgressView()
-                }
-                
-                // 선택 오버레이
-                if isEditMode {
-                    ZStack {
-                        Color.black.opacity(isSelected ? 0.3 : 0)
-                        
-                        VStack {
-                            HStack {
-                                Spacer()
-                                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                    .font(.title2)
-                                    .foregroundStyle(isSelected ? .blue : .white)
-                                    .padding(8)
-                            }
-                            Spacer()
-                        }
-                    }
-                }
-            }
-        }
-        .aspectRatio(1, contentMode: .fill)
-        .onAppear {
-            photoService.loadThumbnail(for: photoItem.asset) { image in
-                thumbnail = image
+    private func delete(_ ids: [String]) {
+        guard !ids.isEmpty else { return }
+        Task {
+            do {
+                // iOS가 사진 수를 보여 주며 한 번 더 확인한다. 취소하면 휴지통은 그대로다.
+                try await trash.deleteFromLibrary(ids)
+                selecting = false
+                selection = []
+                // 보관함을 다시 읽은 뒤에 기록을 지워, 지운 사진이 남은 사진으로 잠깐 되살아나지 않게 한다.
+                await photos.load()
+                decisions.forget(ids)
+                photos.refresh()
+                Haptic.drop.play()
+            } catch let failure as PHPhotosError where failure.code == .userCancelled {
+                return
+            } catch {
+                self.error = error.localizedDescription
             }
         }
     }
-}
-
-// MARK: - Full Screen Photo Viewer
-
-struct FullScreenPhotoViewer: View {
-    @Environment(PhotoLibraryService.self) private var photoService
-    @Environment(\.dismiss) private var dismiss
-    
-    let photoItem: PhotoItem
-    @State private var fullImage: UIImage?
-    @State private var scale: CGFloat = 1.0
-    @State private var lastScale: CGFloat = 1.0
-    @State private var offset: CGSize = .zero
-    @State private var lastOffset: CGSize = .zero
-    
-    var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            
-            if let image = fullImage {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-                    .scaleEffect(scale)
-                    .offset(offset)
-                    .gesture(
-                        MagnificationGesture()
-                            .onChanged { value in
-                                scale = lastScale * value
-                            }
-                            .onEnded { _ in
-                                lastScale = scale
-                                if scale < 1.0 {
-                                    withAnimation {
-                                        scale = 1.0
-                                        lastScale = 1.0
-                                    }
-                                }
-                            }
-                    )
-                    .gesture(
-                        DragGesture()
-                            .onChanged { value in
-                                offset = CGSize(
-                                    width: lastOffset.width + value.translation.width,
-                                    height: lastOffset.height + value.translation.height
-                                )
-                            }
-                            .onEnded { _ in
-                                lastOffset = offset
-                            }
-                    )
-                    .onTapGesture(count: 2) {
-                        withAnimation {
-                            if scale > 1.0 {
-                                scale = 1.0
-                                lastScale = 1.0
-                                offset = .zero
-                                lastOffset = .zero
-                            } else {
-                                scale = 2.0
-                                lastScale = 2.0
-                            }
-                        }
-                    }
-            } else {
-                ProgressView()
-                    .tint(.white)
-            }
-            
-            VStack {
-                HStack {
-                    Spacer()
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.title)
-                            .foregroundStyle(.white.opacity(0.8))
-                            .padding()
-                    }
-                }
-                Spacer()
-            }
-        }
-        .task {
-            await loadFullImage()
-        }
-    }
-    
-    private func loadFullImage() async {
-        let targetSize = CGSize(width: 4000, height: 4000)
-        photoService.loadFullSizeImage(for: photoItem.asset, targetSize: targetSize) { image in
-            self.fullImage = image
-        }
-    }
-}
-
-#Preview {
-    TrashView()
-        .environment(PhotoLibraryService())
-        .environment(DecisionManager())
-        .environment(TrashManager())
 }

@@ -40,7 +40,8 @@ platform :ios do
   private_lane :build_and_upload do
     match(type: "appstore", readonly: true)
     gym(
-      scheme: "Selectd",
+      scheme: "PhotoCleaner",
+      xcargs: "MARKETING_VERSION=#{lane_context[SharedValues::VERSION_NUMBER]}",
       export_method: "app-store",
       clean: true
     )
