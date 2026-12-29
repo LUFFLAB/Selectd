@@ -157,6 +157,9 @@ struct FeedStage: View {
                 .overlay { SwipeSign(x: x, photo: shot.rect(in: size), size: size, armed: armed) }
                 .transition(.identity)
                 .accessibilityElement(children: shot.kind == .video ? .contain : .ignore)
+                // 스미는 색은 사진보다 넓게 그린다. 영역을 정해 두지 않으면 VoiceOver가 사진을 화면보다 크게 잡아 버튼을 가린다.
+                // 동영상은 영상 아래의 재생 막대까지 넣어야 막대가 짚인다.
+                .contentShape(.accessibility, Path(shot.kind == .video ? CGRect(origin: .zero, size: size) : shot.rect(in: size)))
                 .accessibilityLabel(String(localized: shot.kind == .video ? "video.item" : "photo.item"))
                 .accessibilityValue(shot.date?.formatted(date: .abbreviated, time: .shortened) ?? "")
                 .accessibilityAddTraits(.isImage)
