@@ -6,7 +6,7 @@ import MapKit
 @Observable
 @MainActor
 final class PlaceNames {
-    private static let key = "place_names.3"
+    private static let key = "place_names.4"
     /// 도시와 동네
     private(set) var names: [String: [String]]
     @ObservationIgnored private let defaults: UserDefaults
@@ -27,8 +27,11 @@ final class PlaceNames {
 
     /// 번지와 도로 이름만으로는 어디인지 떠오르지 않는다. 한국 주소는 「성동구 성수동2가」처럼 아는 이름 둘만 남긴다.
     nonisolated static func area(in address: String, language: String) -> String? {
-        let words = (address.split(separator: ",").first ?? "").split(separator: " ").map(String.init).filter { $0.first?.isNumber == false }
-        guard language == "ko" else { return words.isEmpty ? nil : ["ja", "zh"].contains(language) ? words.last : words.joined(separator: " ") }
+        // isNumber는 「千代田区」의 千도 숫자로 본다.
+        let isDigit: (Character) -> Bool = { $0.isASCII && $0.isNumber }
+        let words = (address.split(separator: ",").first ?? "").split(separator: " ").map(String.init).filter { $0.first.map(isDigit) == false }
+        if ["ja", "zh"].contains(language) { return words.last.map { String($0.prefix { !isDigit($0) }) } }
+        guard language == "ko" else { return words.isEmpty ? nil : words.joined(separator: " ") }
         let known = words.filter { !$0.hasSuffix("로") && !$0.hasSuffix("길") && !$0.hasSuffix("대한민국") }
             .map { word in ["특별자치시", "특별자치도", "특별시", "광역시"].first(where: word.hasSuffix).map { String(word.dropLast($0.count)) } ?? word }
         return known.isEmpty ? nil : known.suffix(2).joined(separator: " ")

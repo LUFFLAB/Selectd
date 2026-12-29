@@ -70,6 +70,11 @@ struct PlaceTests {
         #expect(PlaceNames.area(in: "서울특별시 성동구 왕십리로 83-21", language: "ko") == "서울 성동구")
         #expect(PlaceNames.area(in: "지공로 12", language: "ko") == nil)
         #expect(PlaceNames.area(in: "75-5", language: "ko") == nil)
+        #expect(PlaceNames.area(in: "世田谷区北沢2丁目12-11", language: "ja") == "世田谷区北沢")
+        #expect(PlaceNames.area(in: "千代田区丸の内2丁目4", language: "ja") == "千代田区丸の内")
+        #expect(PlaceNames.area(in: "大安區信義路四段12號", language: "zh") == "大安區信義路四段")
+        #expect(PlaceNames.area(in: "三重區重陽路二段7之2號", language: "zh") == "三重區重陽路二段")
+        #expect(PlaceNames.area(in: "上海长乐路", language: "zh") == "上海长乐路")
     }
 
     @Test("하루의 지역은 가장 많이 찍은 동네이고, 위치가 없으면 비워 둔다")
