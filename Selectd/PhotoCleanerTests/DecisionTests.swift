@@ -119,6 +119,133 @@ struct DecisionTests {
         #expect(box.open().decisions == ["a": .kept])
     }
 
+    @Test("앱이 모르는 사이 위젯에서 정해도 앱에서 되돌리면 앱에서 정한 사진만 돌아온다")
+    func undoAfterWidget() {
+        let box = Sandbox()
+        let app = box.open()
+        app.trash(reviewed(["app"]))
+        box.open().trash(reviewed(["widget"]))
+        #expect(app.undo()?.ids == ["app"])
+        #expect(app.decisions == ["widget": .trashed])
+        #expect(box.open().state == app.state)
+    }
+
+    @Test("위젯이 끼어든 뒤 여러 번 되돌려도 살린 사진이 다시 버려지지 않는다")
+    func undoTwiceAfterWidget() {
+        let box = Sandbox()
+        let app = box.open()
+        app.keep(["a"])
+        app.trash(reviewed(["a", "b"]))
+        box.open().keep(["widget"])
+        #expect(app.undo()?.ids == ["a", "b"])
+        #expect(app.decisions == ["a": .kept, "widget": .kept])
+        #expect(app.undo()?.ids == ["widget"])
+        #expect(app.decisions == ["a": .kept])
+        #expect(app.undo()?.ids == ["a"])
+        #expect(app.decisions.isEmpty)
+        #expect(box.open().state == app.state)
+    }
+
+    @Test("위젯이 끼어든 뒤 되돌리다가 저장하지 못해도 위젯의 결정은 남는다")
+    func failedUndoAfterWidget() throws {
+        let box = Sandbox()
+        let app = box.open()
+        app.trash(reviewed(["app"]))
+        box.open().keep(["widget"])
+        let folder = box.url.deletingLastPathComponent().path
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder)
+        let undone = app.undo()
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder)
+        #expect(undone == nil)
+        #expect(app.failure != nil)
+        #expect(box.open().decisions == ["app": .trashed, "widget": .kept])
+        #expect(app.undo()?.ids == ["widget"])
+        #expect(box.open().decisions == ["app": .trashed])
+        #expect(box.open().state == app.state)
+    }
+
+    @Test("기록을 통째로 바꿔 쓰면 크기가 같아도 알아챈다")
+    func replacedLog() throws {
+        let box = Sandbox()
+        let app = box.open()
+        app.keep(["a"])
+        try DecisionLog(url: box.url).replace(with: [.seal, .set([Mark(id: "b", decision: .kept)])])
+        #expect(app.refresh())
+        #expect(app.decisions == ["b": .kept])
+    }
+
+    @Test("앱에서 먼저 정한 사진은 위젯이 덮지 않는다")
+    func widgetKeepsAppDecision() {
+        let box = Sandbox()
+        let widget = box.open()
+        box.open().keep(["a"])
+        #expect(widget.trash(reviewed(["a"]), ifPending: true))
+        #expect(widget.decisions == ["a": .kept])
+        #expect(box.open().state == widget.state)
+    }
+
+    @Test("다른 쪽이 쓰는 동안에는 기다렸다가 그 결정까지 읽고 쓴다")
+    func waitsForWidget() throws {
+        let box = Sandbox()
+        let app = box.open()
+        let log = DecisionLog(url: box.url)
+        for id in ["first", "second"] {
+            let holding = DispatchSemaphore(value: 0)
+            DispatchQueue.global().async {
+                log.locked {
+                    holding.signal()
+                    Thread.sleep(forTimeInterval: 0.3)
+                    try? log.append(.set([Mark(id: id, decision: .trashed)]))
+                }
+            }
+            holding.wait()
+            if id == "first" { app.keep(["a"]) } else { #expect(box.open().decisions[id] == .trashed) }
+        }
+        #expect(app.trashedIDs == ["first"])
+        #expect(app.refresh())
+        #expect(app.decisions == ["a": .kept, "first": .trashed, "second": .trashed])
+    }
+
+    @Test("앱이 모르는 사이 위젯에서 정한 사진은 앱에서 다음 사진을 정할 때 함께 받아들인다")
+    func decideAfterWidget() {
+        let box = Sandbox()
+        let app = box.open()
+        app.keep(["a"])
+        box.open().trash(reviewed(["b"]))
+        app.keep(["c"])
+        #expect(app.decisions == ["a": .kept, "b": .trashed, "c": .kept])
+        #expect(app.trashedIDs == ["b"])
+        #expect(box.open().state == app.state)
+    }
+
+    @Test("위젯이 쓰다가 끊긴 줄에 앱의 결정이 이어 붙지 않는다")
+    func tornWidget() throws {
+        let box = Sandbox()
+        let app = box.open()
+        app.keep(["a"])
+        let handle = try FileHandle(forWritingTo: box.url)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data("t\thalf\t".utf8))
+        try handle.close()
+        app.keep(["b"])
+        #expect(app.decisions == ["a": .kept, "b": .kept])
+        #expect(box.open().state == app.state)
+    }
+
+    @Test("여럿이 함께 읽고 고쳐 써도 한 줄도 잃지 않는다")
+    func lockedWrites() throws {
+        let box = Sandbox()
+        let log = DecisionLog(url: box.url)
+        try log.replace(with: [.seal])
+        DispatchQueue.concurrentPerform(iterations: 200) { step in
+            log.locked {
+                guard let entries = try? log.read().entries else { return }
+                try? log.replace(with: entries + [.set([Mark(id: "s\(step)", decision: .kept)])])
+            }
+        }
+        #expect(try log.read().entries.count == 201)
+    }
+
     @Test("예전 기록을 읽지 못하면 알리고 원래 값을 남겨 둔 채 새 결정은 저장한다")
     func brokenMigration() {
         let box = Sandbox()

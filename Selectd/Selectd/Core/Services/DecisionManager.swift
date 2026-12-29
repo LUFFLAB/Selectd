@@ -15,8 +15,8 @@ final class DecisionManager {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let previous: URL?
     @ObservationIgnored private var writable = false
-    /// 마지막으로 읽거나 쓴 기록의 크기. 위젯이 덧붙였는지 알아본다.
-    @ObservationIgnored private var size: Int?
+    /// 마지막으로 읽거나 쓴 기록의 크기와 파일 번호. 위젯이 덧붙이거나 줄여 썼는지 알아본다.
+    @ObservationIgnored private var stamp: [Int]?
 
     var decisions: [String: PhotoDecision] { state.decisions }
     var lastChange: DecisionChange? { state.history.last }
@@ -49,49 +49,58 @@ final class DecisionManager {
     func trashed(in assets: [String: some Any]) -> [String] { trashed.filter { assets[$0] != nil } }
 
     @discardableResult
-    func keep(_ ids: [String]) -> Bool { set(.kept, for: ids) }
+    func keep(_ ids: [String], ifPending: Bool = false) -> Bool { set(.kept, for: ids, ifPending) }
 
     /// 보지 않은 사진은 버릴 수 없도록 SeenPhotos가 내준 사진만 받는다.
     @discardableResult
-    func trash(_ photos: [ReviewedPhoto]) -> Bool { set(.trashed, for: photos.map(\.id)) }
+    func trash(_ photos: [ReviewedPhoto], ifPending: Bool = false) -> Bool { set(.trashed, for: photos.map(\.id), ifPending) }
 
     /// 함께 정한 사진은 실행 취소도 한 번에 한다. 저장하지 못하면 아무것도 바꾸지 않고 false를 돌려준다.
-    private func set(_ decision: PhotoDecision, for ids: [String]) -> Bool {
-        guard ready() else { return false }
-        let changed = ids.filter { state.decisions[$0] != decision }.map { Mark(id: $0, decision: decision) }
-        return changed.isEmpty || commit(.set(changed))
+    private func set(_ decision: PhotoDecision, for ids: [String], _ ifPending: Bool) -> Bool {
+        commit {
+            let changed = ids.filter { ifPending ? state.decisions[$0] == nil : state.decisions[$0] != decision }.map { Mark(id: $0, decision: decision) }
+            return changed.isEmpty ? [] : [.set(changed)]
+        }
     }
 
     @discardableResult
     func undo() -> DecisionChange? {
-        guard ready(), let last = state.history.last, commit(.undo) else { return nil }
-        return last
+        guard let last = state.history.last else { return nil }
+        var found = false
+        let saved = commit {
+            // 그사이 위젯에서 다른 사진을 정했으면 거기까지 함께 되돌린 뒤 위젯의 결정만 다시 쌓는다.
+            // 되돌린 일을 새 결정으로 덧붙이면 한 번 더 되돌릴 때 방금 살린 사진이 다시 버려진다.
+            guard let place = state.history.lastIndex(of: last) else { return [] }
+            found = true
+            let later = state.history[(place + 1)...]
+            return Array(repeating: .undo, count: later.count + 1) + later.map { .set($0.marks) }
+        }
+        return saved && found ? last : nil
     }
 
     /// 사진 앱에서 지운 뒤에만 부른다.
     func forget(_ ids: [String]) {
-        guard !ids.isEmpty, ready() else { return }
-        _ = commit(.forget(ids))
+        guard !ids.isEmpty else { return }
+        _ = commit { [.forget(ids)] }
     }
 
     /// 위젯에서 정한 것이 있으면 다시 읽는다.
     func refresh() -> Bool {
-        guard measured != size else { return false }
+        guard measured != stamp else { return false }
         open()
         return true
     }
 
-    private var measured: Int? {
-        (try? FileManager.default.attributesOfItem(atPath: log.url.path))?[.size] as? Int
+    private var measured: [Int]? {
+        guard let file = try? FileManager.default.attributesOfItem(atPath: log.url.path) else { return nil }
+        return [file[.size], file[.systemFileNumber]].compactMap { $0 as? Int }
     }
 
-    /// 앞선 결정을 읽지 못했거나 쓰다가 실패했다면 다시 읽은 뒤에만 새 결정을 받는다.
-    private func ready() -> Bool {
-        if !writable { open() }
-        return writable
-    }
+    private func open() { log.locked(load) }
 
-    private func open() {
+    /// 잠근 채로만 부른다.
+    private func load() {
+        writable = false
         do {
             var loaded = DecisionState()
             if let previous, previous != log.url, !FileManager.default.fileExists(atPath: log.url.path), FileManager.default.fileExists(atPath: previous.path) {
@@ -116,7 +125,7 @@ final class DecisionManager {
             }
             state = loaded
             writable = true
-            size = measured
+            stamp = measured
         } catch {
             failure = error.localizedDescription
         }
@@ -137,28 +146,40 @@ final class DecisionManager {
     }
 
     /// 파일에 남긴 뒤에만 화면의 결정을 바꾼다.
-    private func commit(_ entry: DecisionEntry) -> Bool {
-        do {
-            try log.append(entry)
-        } catch {
-            // 줄이 쓰이다 말았을 수 있으므로 다음 결정 전에 파일을 다시 읽고 정리한다.
-            writable = false
-            failure = error.localizedDescription
-            return false
+    /// 앞선 결정을 읽지 못했거나, 쓰다가 실패했거나, 위젯이 덧붙였다면 다시 읽은 결정을 보고 무엇을 쓸지 정한다.
+    private func commit(_ make: () -> [DecisionEntry]) -> Bool {
+        let written: [DecisionEntry]? = log.locked {
+            if !writable || measured != stamp { load() }
+            guard writable else { return nil }
+            let entries = make()
+            if entries.isEmpty { return entries }
+            do {
+                // 여러 줄이 쓰이다 말면 위젯의 결정이 빠지므로 통째로 바꿔 쓴다.
+                if entries.count > 1 { try log.replace(with: log.read().entries + entries) } else { try log.append(entries[0]) }
+            } catch {
+                // 줄이 쓰이다 말았을 수 있으므로 다음 결정 전에 파일을 다시 읽고 정리한다.
+                writable = false
+                failure = error.localizedDescription
+                return nil
+            }
+            stamp = measured
+            return entries
         }
-        size = measured
-        let touched: [String]
-        switch entry {
-        case .set(let marks): touched = marks.map(\.id)
-        case .forget(let ids): touched = ids
-        case .undo: touched = state.history.last?.ids ?? []
-        case .seal: touched = []
+        guard let written else { return false }
+        for entry in written {
+            let touched: [String]
+            switch entry {
+            case .set(let marks): touched = marks.map(\.id)
+            case .forget(let ids): touched = ids
+            case .undo: touched = state.history.last?.ids ?? []
+            case .seal: touched = []
+            }
+            state.apply(entry)
+            for id in touched {
+                if state.decisions[id] == .trashed { trashed.insert(id) } else { trashed.remove(id) }
+            }
         }
-        state.apply(entry)
-        for id in touched {
-            if state.decisions[id] == .trashed { trashed.insert(id) } else { trashed.remove(id) }
-        }
-        revision += 1
+        if !written.isEmpty { revision += 1 }
         return true
     }
 }

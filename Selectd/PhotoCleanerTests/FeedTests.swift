@@ -271,6 +271,38 @@ struct FeedTests {
         #expect(box.open().decisions == ["s0": .kept, "s1": .kept])
     }
 
+    @Test("넘어갈 사진을 그사이 위젯에서 버렸으면 그다음 사진으로 간다")
+    func widgetTakesNext() {
+        let model = feed(RollIndex(singles(4)))
+        #expect(model.upcoming?.id == "s1")
+        box.open().trash(reviewed(["s1"]))
+        model.pass()
+        #expect(model.current?.id == "s2")
+        box.open().keep(["s3"])
+        model.pass()
+        #expect(model.isFinished)
+    }
+
+    @Test("위젯에서 이미 되돌려 되돌릴 것이 없어도 볼 사진이 남아 있다")
+    func undoneByWidget() {
+        let model = feed(RollIndex(singles(4)))
+        model.trash()
+        let widget = box.open()
+        widget.undo()
+        widget.trash(reviewed(["s1"]))
+        #expect(model.undo() == nil)
+        #expect(model.current?.id == "s2")
+    }
+
+    @Test("위젯이 먼저 버린 사진을 앱에서 또 버리면 다른 사진을 되돌리는 막대를 띄우지 않는다")
+    func widgetTrashedFirst() {
+        let model = feed(RollIndex(singles(4)))
+        #expect(model.undoPoint(for: model.trash(picked: ["s0"])) == model.decisions.revision)
+        box.open().trash(reviewed(["s1"]))
+        box.open().trash(reviewed(["s2"]))
+        #expect(model.undoPoint(for: model.trash(picked: ["s1"])) == nil)
+    }
+
     @Test("큰 동영상 2만 개를 모아 봐도 넘기는 데 걸리는 시간이 한 화면을 넘지 않는다")
     func largeRoll() {
         let clips = (0..<20_000).map { shot("v\($0)", -Double($0) * 60, .video) }

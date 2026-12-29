@@ -293,8 +293,11 @@ final class FeedModel {
 
     private func leave(_ shot: Shot, saving save: () -> Bool) -> Bool {
         let next = destination(after: shot)
+        let known = next.flatMap { decisions.decision(for: $0.shot.id) }
         guard save() else { return false }
         if let next { go(to: next.roll, next.shot) } else { finish() }
+        // 넘어갈 사진을 그사이 위젯에서 정했을 수 있다.
+        if let next, decisions.decision(for: next.shot.id) != known { settle() }
         return true
     }
 
@@ -308,9 +311,19 @@ final class FeedModel {
         return photos.map(\.id)
     }
 
+    /// 방금 버린 사진을 되돌릴 자리. 위젯이 먼저 버린 사진이었으면 되돌릴 것은 다른 사진이므로 없다.
+    func undoPoint(for ids: [String]) -> Int? {
+        guard let change = decisions.lastChange, Set(change.ids).isSubset(of: ids) else { return nil }
+        return decisions.revision
+    }
+
     @discardableResult
     func undo() -> DecisionChange? {
-        guard let change = decisions.undo() else { return nil }
+        guard let change = decisions.undo() else {
+            // 되돌릴 것은 없어도 보던 사진을 그사이 위젯에서 버렸을 수 있다.
+            if !isFinished, current == nil { settle() }
+            return nil
+        }
         let ids = Set(change.ids)
         for id in [rollID].compactMap({ $0 }) + index.days {
             guard let roll = index.rolls[id], let shot = roll.shots.first(where: { ids.contains($0.id) && isVisible($0) }) else { continue }
